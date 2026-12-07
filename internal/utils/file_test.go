@@ -5,10 +5,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestSanitizeFileName(t *testing.T) {
-	long := strings.Repeat("长", maxFileNameLen+30)
+	long := strings.Repeat("长", 90) // 270 字节
+	// 预算按字节算:每个汉字 3 字节,200 字节装 66 个。
+	wantLong := strings.Repeat("长", maxFileNameBytes/3)
 
 	tests := []struct {
 		name     string
@@ -23,7 +26,7 @@ func TestSanitizeFileName(t *testing.T) {
 		{"控制字符替换、空白转成空格", "a\x00b\n\x1bc", "cover", "a_b _c"},
 		{"连续空白折叠", "第一  \t\n 章", "cover", "第一 章"},
 		{"首尾点和空格去掉", "..秘密..", "cover", "秘密"},
-		{"超长标题截断", long, "cover", strings.Repeat("长", maxFileNameLen)},
+		{"超长标题按字节截断", long, "cover", wantLong},
 		{"清理后为空时回退", "   ", "fallback", "fallback"},
 		{"全是分隔符时变成下划线", "///", "fallback", "___"},
 		{"空字符串回退", "", "fallback", "fallback"},
@@ -37,6 +40,33 @@ func TestSanitizeFileName(t *testing.T) {
 			}
 			if strings.ContainsAny(got, `/\:*?"<>|`) {
 				t.Errorf("结果仍含非法字符: %q", got)
+			}
+		})
+	}
+}
+
+// 预算必须是字节而不是字符数:emoji 是 4 字节,80 个就 320 字节,
+// 超过大数文件系统的 255 字节路径成分上限,落盘直接失败。
+func TestSanitizeFileNameStaysWithinByteBudget(t *testing.T) {
+	inputs := map[string]string{
+		"emoji 标题": strings.Repeat("\U0001F600", 100),
+		"中文标题":     strings.Repeat("长", 200),
+		"混4字节":     strings.Repeat("ab\U0001F600长", 60),
+	}
+
+	for name, in := range inputs {
+		t.Run(name, func(t *testing.T) {
+			got := SanitizeFileName(in, "cover")
+			if len(got) > maxFileNameBytes {
+				t.Errorf("结果 %d 字节, 超过预算 %d", len(got), maxFileNameBytes)
+			}
+			if !utf8.ValidString(got) {
+				t.Errorf("截断把多字节字符砍坏了: %q", got)
+			}
+			// 截出来的名字得真能落盘。
+			path := filepath.Join(t.TempDir(), got+".epub")
+			if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
+				t.Errorf("截断后的名字写不出文件: %v", err)
 			}
 		})
 	}

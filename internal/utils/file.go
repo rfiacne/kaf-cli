@@ -4,6 +4,7 @@ import (
 	"os"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // IsExists 判断路径是否存在。只有 stat 出现"不存在"以外的错误时才返回 error。
@@ -18,9 +19,10 @@ func IsExists(path string) (bool, error) {
 	return false, err
 }
 
-// maxFileNameLen 是生成文件名时保留的最大字符数,
-// 用于避免超长书名触发文件系统的文件名长度上限。
-const maxFileNameLen = 80
+// maxFileNameBytes 是生成文件名的字节预算。文件系统普遍把单个路径成分限制在
+// 255 字节(扩展名另算),而按字符数截断对 emoji 这种 4 字节字符不设防:
+// 80 个 emoji 就是 320 字节,落盘时直接 ENAMETOOLONG。
+const maxFileNameBytes = 200
 
 // SanitizeFileName 把任意字符串转换成可安全用作文件名的形式:
 // 替换路径分隔符等跨平台非法字符、折叠空白、截断超长内容。
@@ -45,11 +47,24 @@ func SanitizeFileName(name, fallback string) string {
 	result := strings.Join(strings.Fields(b.String()), " ")
 	result = strings.Trim(result, ". ")
 
-	if runes := []rune(result); len(runes) > maxFileNameLen {
-		result = strings.Trim(string(runes[:maxFileNameLen]), ". ")
+	if len(result) > maxFileNameBytes {
+		result = strings.Trim(truncateBytes(result, maxFileNameBytes), ". ")
 	}
 	if result == "" {
 		return fallback
 	}
 	return result
+}
+
+// truncateBytes 把字符串截到 budget 字节以内,并且只在 UTF-8 字符边界上切,
+// 不会把一个多字节字符砍成半个乱码。
+func truncateBytes(s string, budget int) string {
+	if len(s) <= budget {
+		return s
+	}
+	cut := budget
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut]
 }
