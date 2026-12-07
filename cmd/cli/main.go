@@ -71,6 +71,10 @@ func newBookFlags(book *model.Book) *flag.FlagSet {
 	return fs
 }
 
+// usagePause 是 Windows 下双击运行后usage 信息的停留时间,
+// 否则窗口一闪而过,用户看不到错误。测试里会置 0。
+var usagePause = 10 * time.Second
+
 // printUsage 打印错误原因、版本信息和全部参数。
 func printUsage(fs *flag.FlagSet, reason string) {
 	if reason != "" {
@@ -83,19 +87,28 @@ func printUsage(fs *flag.FlagSet, reason string) {
 	if fs != nil {
 		fs.PrintDefaults()
 	}
-	// 双击运行时窗口会立刻关闭,留一点时间看输出。
-	if runtime.GOOS == "windows" {
-		time.Sleep(time.Second * 10)
+	// 只在交互式终端里停留:输出被重定向、管道或跑在 CI 里时,
+	// 白等十秒只会让调用方觉得卡住。
+	if runtime.GOOS == "windows" && usagePause > 0 && isInteractiveTerminal() {
+		time.Sleep(usagePause)
 	}
+}
+
+// isInteractiveTerminal 判断标准输出是不是终端(字符设备)。
+func isInteractiveTerminal() bool {
+	info, err := os.Stdout.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
 
 // main 只负责把 run 的返回码交给 os.Exit:
 // 退出码集中在 run 里用 return 表达,信号注册的清理 defer 才能正常运行。
 func main() {
-	os.Exit(run())
+	os.Exit(run(os.Args[1:]))
 }
 
-func run() int {
+// run 跑完整个命令行流程并返回退出码。参数由调用方传入,
+// 这样参数解析和退出码这些历史上出过 bug 的行为可以被测试覆盖。
+func run(args []string) int {
 	// go-epub 通过标准库 log 输出内部细节(写到 stderr),对使用者没有意义。
 	// 在程序入口统一关闭,不去库代码里修改全局 logger。
 	log.SetOutput(io.Discard)
@@ -115,7 +128,6 @@ func run() int {
 	// Go 的 flag 包遇到第一个非参数项就停止解析,而拖拽或直接传文件时
 	// 文件名往往就在最前面(kaf-cli ebook.txt -format epub),
 	// 这里先把开头的文件名取出来,再解析剩下的参数。
-	args := os.Args[1:]
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		book.Filename = args[0]
 		args = args[1:]

@@ -240,6 +240,22 @@ func TestDispatcherCleansCoverTempDir(t *testing.T) {
 	}
 }
 
+// 没装 kindlegen 时 Dispatcher 会退回第三方库生成 mobi,
+// 直接测这条回退路径,避免它成为从没人跑过的死代码。
+func TestMobiFallbackBuildWritesFile(t *testing.T) {
+	book := buildBook(t, "mobi")
+	if err := NewMobiConverter().Build(testCtx, *book); err != nil {
+		t.Fatalf("mobi 回退生成失败: %v", err)
+	}
+	info, err := os.Stat(book.Out + ".mobi")
+	if err != nil {
+		t.Fatalf("mobi 未生成: %v", err)
+	}
+	if info.Size() == 0 {
+		t.Error("mobi 为空文件")
+	}
+}
+
 // 回归测试:找不到 kindlegen 时必须明确报错,而不是静默不产出 mobi。
 func TestConvertToMobiWithoutKindlegen(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())

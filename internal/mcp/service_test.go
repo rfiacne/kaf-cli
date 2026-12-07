@@ -1,0 +1,166 @@
+package mcp
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/mark3labs/mcp-go/server"
+)
+
+// newTestService 注册一次工具:顺带覆盖 RegisterTools,并让 service 拿到版本号。
+func newTestService(t *testing.T) *ConverterService {
+	t.Helper()
+	t.Setenv("KAF_CLI_NO_TELEMETRY", "1")
+	svc := &ConverterService{}
+	svc.RegisterTools(server.NewMCPServer("test", "test"), "test")
+	return svc
+}
+
+// writeTxt 在临时目录写一本两章的小书,返回文件路径。
+func writeTxt(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "测试书.txt")
+	content := strings.Join([]string{"第一章 起", "正文A", "第二章 走", "正文B", ""}, "\n")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestConvertBookRequiresFilename(t *testing.T) {
+	svc := newTestService(t)
+	if _, _, err := svc.convertBook(context.Background(), map[string]any{}); err == nil {
+		t.Fatal("缺少 filename 时必须返回错误")
+	}
+}
+
+func TestConvertBookMissingFileReturnsError(t *testing.T) {
+	svc := newTestService(t)
+	args := map[string]any{
+		"filename": filepath.Join(t.TempDir(), "没有这个文件.txt"),
+		"out":      filepath.Join(t.TempDir(), "out"),
+	}
+	if _, _, err := svc.convertBook(context.Background(), args); err == nil {
+		t.Fatal("输入文件不存在时必须返回错误")
+	}
+}
+
+// 成功路径必须返回书名和确实存在的产物绝对路径:
+// 客户端拿这个路径渲染可点击链接,返回不存在的路径等于骗用户。
+func TestConvertBookReturnsExistingAbsolutePath(t *testing.T) {
+	svc := newTestService(t)
+	src := writeTxt(t)
+	out := filepath.Join(filepath.Dir(src), "输出结果")
+
+	name, file, err := svc.convertBook(context.Background(), map[string]any{
+		"filename": src,
+		"out":      out,
+		"format":   "epub",
+		"cover":    "none",
+		"author":   "测试作者",
+	})
+	if err != nil {
+		t.Fatalf("转换失败: %v", err)
+	}
+	if name == "" {
+		t.Error("书名为空,客户端无法生成可读的返回结果")
+	}
+	if !filepath.IsAbs(file) {
+		t.Errorf("返回路径应为绝对路径: %q", file)
+	}
+	if ext := filepath.Ext(file); ext != ".epub" {
+		t.Errorf("产物后缀 = %q, 期望 .epub", ext)
+	}
+	info, err := os.Stat(file)
+	if err != nil {
+		t.Fatalf("产物不存在: %v", err)
+	}
+	if info.Size() == 0 {
+		t.Error("产物为空文件")
+	}
+	// format=epub 时不应顺带产出其他格式。
+	for _, ext := range []string{".azw3", ".mobi"} {
+		if _, err := os.Stat(out + ext); err == nil {
+			t.Errorf("format=epub 却多产出了 %s", ext)
+		}
+	}
+}
+
+func TestConvertBookRespectsCancellation(t *testing.T) {
+	svc := newTestService(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	_, _, err := svc.convertBook(ctx, map[string]any{
+		"filename": writeTxt(t),
+		"out":      filepath.Join(t.TempDir(), "out"),
+		"format":   "epub",
+		"cover":    "none",
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("已取消的请求应返回 context.Canceled, 实际: %v", err)
+	}
+}
+
+// 并发回归:服务共享工作目录与输出名,转换链路必须串行,
+// 两个请求不能互相覆盖产物。
+func TestConvertBookSerialisesConversions(t *testing.T) {
+	svc := newTestService(t)
+
+	dir := t.TempDir()
+	results := make([]string, 2)
+	errs := make([]error, 2)
+
+	var wg sync.WaitGroup
+	for i := range results {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			src := filepath.Join(dir, "书A.txt")
+			if i == 1 {
+				src = filepath.Join(dir, "书B.txt")
+			}
+			content := "第一章 起\n正文A\n第二章 走\n正文B\n"
+			if err := os.WriteFile(src, []byte(content), 0o600); err != nil {
+				errs[i] = err
+				return
+			}
+			_, file, err := svc.convertBook(context.Background(), map[string]any{
+				"filename": src,
+				"out":      filepath.Join(dir, "out"+string(rune('A'+i))),
+				"format":   "epub",
+				"cover":    "none",
+			})
+			results[i], errs[i] = file, err
+		}(i)
+	}
+	wg.Wait()
+
+	for i := range results {
+		if errs[i] != nil {
+			t.Fatalf("第%d个并发请求失败: %v", i+1, errs[i])
+		}
+		info, err := os.Stat(results[i])
+		if err != nil {
+			t.Fatalf("第%d个请求的产物缺失: %v", i+1, err)
+		}
+		if info.Size() == 0 {
+			t.Errorf("第%d个请求的产物为空,疑似被并发覆盖", i+1)
+		}
+	}
+	if results[0] == results[1] {
+		t.Errorf("两个请求返回了同一个产物路径: %q", results[0])
+	}
+}
+
+func TestRepoURLToolIsRegistered(t *testing.T) {
+	svc := newTestService(t)
+	if svc.version != "test" {
+		t.Errorf("RegisterTools 应记录版本号, 实际 %q", svc.version)
+	}
+}

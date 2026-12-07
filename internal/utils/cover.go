@@ -18,6 +18,10 @@ import (
 // orly 服务提供 O'Reilly 风格的封面模板编号(0-41)。
 const maxOrlyImageIdx = 41
 
+// orlyEndpoint 是在线封面服务的地址。
+// 声明为变量只是为了测试能注入 httptest 服务,运行时不应当修改。
+var orlyEndpoint = "https://orly.nanmu.me/api/generate"
+
 // maxCoverBytes 是封面响应的体积上限,防止异常响应占满内存。
 const maxCoverBytes = 20 << 20 // 20 MiB
 
@@ -64,7 +68,7 @@ func GenCover(ctx context.Context, title, author, color string, imgIdx int) (cov
 	}
 	query.Add("color", strings.TrimLeft(pickColor(color), "#"))
 
-	uri := fmt.Sprintf("https://orly.nanmu.me/api/generate?%s", query.Encode())
+	uri := fmt.Sprintf("%s?%s", orlyEndpoint, query.Encode())
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, uri, http.NoBody)
 	if err != nil {
 		return "", "", fmt.Errorf("构造封面请求失败: %w", err)
@@ -83,9 +87,14 @@ func GenCover(ctx context.Context, title, author, color string, imgIdx int) (cov
 	if res.StatusCode != http.StatusOK {
 		return "", "", fmt.Errorf("封面服务返回异常状态: %s", res.Status)
 	}
-	bs, err := io.ReadAll(io.LimitReader(res.Body, maxCoverBytes))
+	bs, err := io.ReadAll(io.LimitReader(res.Body, maxCoverBytes+1))
 	if err != nil {
 		return "", "", fmt.Errorf("读取封面内容失败: %w", err)
+	}
+	// 多读一字节就是为了区分"刚好达到上限"和"超限被截断":
+	// 截断下来的是半张图片,存下也是一张坏图,不如直接报错。
+	if len(bs) > maxCoverBytes {
+		return "", "", fmt.Errorf("封面响应超过 %d MiB 上限", maxCoverBytes>>20)
 	}
 	if len(bs) == 0 {
 		return "", "", errors.New("封面服务返回空内容")

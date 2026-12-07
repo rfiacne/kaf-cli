@@ -27,8 +27,7 @@ import (
 )
 
 const (
-	collectURL = "https://www.google-analytics.com/mp/collect"
-	eventName  = "kaf_cli"
+	eventName = "kaf_cli"
 
 	// requestTimeout 必须设小:埋点上报不能拖慢转换流程。
 	requestTimeout = 3 * time.Second
@@ -38,6 +37,10 @@ const (
 	envTelemetry   = "KAF_CLI_TELEMETRY"
 	envNoTelemetry = "KAF_CLI_NO_TELEMETRY"
 )
+
+// collectURL 是 GA4 Measurement Protocol 的端点。
+// 声明为变量只是为了测试能注入 httptest 服务,运行时不应当修改。
+var collectURL = "https://www.google-analytics.com/mp/collect"
 
 // httpClient 带超时,避免网络异常时长时间阻塞。
 var httpClient = &http.Client{Timeout: requestTimeout}

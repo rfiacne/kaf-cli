@@ -119,139 +119,13 @@ func (s *ConverterService) RegisterTools(srv *server.MCPServer, version string) 
 		),
 	)
 	srv.AddTool(tool, func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		logger.Info("request received",
-			"tool", "kaf_convert",
-			"params", req.Params.Arguments,
-		)
-		filename, ok := req.Params.Arguments["filename"].(string)
-		if !ok {
-			err := errors.New("filename is required")
-			logger.Error("parameter validation failed", "error", err)
-			return nil, err
-		}
-
-		book, err := model.NewBookSimple(filename)
+		bookname, bookfile, err := s.convertBook(ctx, req.Params.Arguments)
 		if err != nil {
-			logger.Error("init book failed", "error", err, "filename", filename)
 			return nil, err
 		}
-		// mcp 走 stdio,stdout 承载 JSON-RPC 帧,转换进度必须丢弃。
-		book.Printer = progress.Nop()
-
-		if v, _ := req.Params.Arguments["author"].(string); v != "" {
-			book.Author = v
-		}
-		if v, _ := req.Params.Arguments["bookname"].(string); v != "" {
-			book.Bookname = v
-		}
-		if v, _ := req.Params.Arguments["match"].(string); v != "" {
-			book.Match = v
-		}
-		if v, _ := req.Params.Arguments["format"].(string); v != "" {
-			book.Format = v
-		} else {
-			book.Format = "epub"
-		}
-		if v, _ := req.Params.Arguments["cover"].(string); v != "" {
-			book.Cover = v
-		}
-		if v, _ := req.Params.Arguments["cover-orly-color"].(string); v != "" {
-			book.CoverOrlyColor = v
-		}
-		if v, ok := req.Params.Arguments["cover-orly-idx"].(float64); ok {
-			book.CoverOrlyIdx = int(v)
-		}
-		if v, _ := req.Params.Arguments["font"].(string); v != "" {
-			book.Font = v
-		}
-		if v, _ := req.Params.Arguments["custom-css"].(string); v != "" {
-			book.CustomCSS = v
-		}
-		if v, _ := req.Params.Arguments["custom-css-file"].(string); v != "" {
-			book.CustomCSSFile = v
-		}
-		if v, _ := req.Params.Arguments["lang"].(string); v != "" {
-			book.Lang = v
-		}
-		if v, ok := req.Params.Arguments["indent"].(float64); ok && v > 0 {
-			book.Indent = uint(v)
-		}
-		if v, _ := req.Params.Arguments["align"].(string); v != "" {
-			book.Align = v
-		}
-		if v, _ := req.Params.Arguments["line-height"].(string); v != "" {
-			book.LineHeight = v
-		}
-		if v, _ := req.Params.Arguments["title-size"].(string); v != "" {
-			book.TitleSize = v
-		}
-		if v, _ := req.Params.Arguments["bottom"].(string); v != "" {
-			book.Bottom = v
-		}
-		if v, ok := req.Params.Arguments["max"].(float64); ok && v > 0 {
-			book.Max = uint(v)
-		}
-		if v, _ := req.Params.Arguments["out"].(string); v != "" {
-			book.Out = v
-		}
-		if v, _ := req.Params.Arguments["volume-match"].(string); v != "" {
-			book.VolumeMatch = v
-		}
-		if v, _ := req.Params.Arguments["exclude"].(string); v != "" {
-			book.ExclusionPattern = v
-		}
-		if v, _ := req.Params.Arguments["unknow-title"].(string); v != "" {
-			book.UnknowTitle = v
-		}
-		if v, ok := req.Params.Arguments["separate-chapter-number"].(bool); ok {
-			book.SeparateChapterNumber = v
-		}
-		if v, ok := req.Params.Arguments["tips"].(bool); ok {
-			book.Tips = v
-		}
-
-		// 排队期间客户端可能已经取消请求,拿到锁后先确认还有必要干活。
-		s.convertMu.Lock()
-		defer s.convertMu.Unlock()
-		if err = ctx.Err(); err != nil {
-			logger.Error("request canceled before start", "error", err, "filename", filename)
-			return nil, err
-		}
-
-		logger.Info("check start")
-		if err = core.Check(ctx, book, s.version); err != nil {
-			logger.Error("check failed", "error", err, "filename", filename)
-			return nil, err
-		}
-
-		logger.Info("parse start")
-		if err = core.Parse(ctx, book); err != nil {
-			logger.Error("parse failed", "error", err, "filename", filename)
-			return nil, err
-		}
-
-		conv := converter.Dispatcher{
-			Book: book,
-		}
-		logger.Info("convert start")
-		if err = conv.Convert(ctx); err != nil {
-			logger.Error("convert failed", "error", err, "filename", filename)
-			return nil, err
-		}
-		if err = analytics.Analytics(ctx, s.version, secret, measurement, book.Format); err != nil {
-			logger.Debug("analytics failed", "error", err)
-		}
-
-		bookfile, err := outputPath(book)
-		if err != nil {
-			logger.Error("locate output file failed", "error", err, "out", book.Out)
-			return nil, err
-		}
-		logger.Info("convert done", "file", bookfile)
-		return mcp.NewToolResultResource(book.Bookname, mcp.BlobResourceContents{
+		return mcp.NewToolResultResource(bookname, mcp.BlobResourceContents{
 			URI: bookfile,
 		}), nil
-
 	})
 
 	websitetool := mcp.NewTool("repo-url",
@@ -260,6 +134,139 @@ func (s *ConverterService) RegisterTools(srv *server.MCPServer, version string) 
 	srv.AddTool(websitetool, func(_ context.Context, _ mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		return mcp.NewToolResultText("https://github.com/ystyle/kaf-cli"), nil
 	})
+}
+
+// convertBook 按 kaf_convert 的工具参数转换一本书,返回书名和主产物的绝对路径。
+// 从 handler 闭包里拆出来:参数映射、取消响应、串行化这些行为要能离开 mcp 服务单独测试。
+func (s *ConverterService) convertBook(ctx context.Context, arguments map[string]any) (bookname, bookfile string, err error) {
+	logger.Info("request received", "tool", "kaf_convert", "params", arguments)
+
+	filename, ok := arguments["filename"].(string)
+	if !ok {
+		err = errors.New("filename is required")
+		logger.Error("parameter validation failed", "error", err)
+		return "", "", err
+	}
+
+	book, err := model.NewBookSimple(filename)
+	if err != nil {
+		logger.Error("init book failed", "error", err, "filename", filename)
+		return "", "", err
+	}
+	// mcp 走 stdio,stdout 承载 JSON-RPC 帧,转换进度必须丢弃。
+	book.Printer = progress.Nop()
+
+	if v, _ := arguments["author"].(string); v != "" {
+		book.Author = v
+	}
+	if v, _ := arguments["bookname"].(string); v != "" {
+		book.Bookname = v
+	}
+	if v, _ := arguments["match"].(string); v != "" {
+		book.Match = v
+	}
+	if v, _ := arguments["format"].(string); v != "" {
+		book.Format = v
+	} else {
+		book.Format = "epub"
+	}
+	if v, _ := arguments["cover"].(string); v != "" {
+		book.Cover = v
+	}
+	if v, _ := arguments["cover-orly-color"].(string); v != "" {
+		book.CoverOrlyColor = v
+	}
+	if v, ok := arguments["cover-orly-idx"].(float64); ok {
+		book.CoverOrlyIdx = int(v)
+	}
+	if v, _ := arguments["font"].(string); v != "" {
+		book.Font = v
+	}
+	if v, _ := arguments["custom-css"].(string); v != "" {
+		book.CustomCSS = v
+	}
+	if v, _ := arguments["custom-css-file"].(string); v != "" {
+		book.CustomCSSFile = v
+	}
+	if v, _ := arguments["lang"].(string); v != "" {
+		book.Lang = v
+	}
+	if v, ok := arguments["indent"].(float64); ok && v > 0 {
+		book.Indent = uint(v)
+	}
+	if v, _ := arguments["align"].(string); v != "" {
+		book.Align = v
+	}
+	if v, _ := arguments["line-height"].(string); v != "" {
+		book.LineHeight = v
+	}
+	if v, _ := arguments["title-size"].(string); v != "" {
+		book.TitleSize = v
+	}
+	if v, _ := arguments["bottom"].(string); v != "" {
+		book.Bottom = v
+	}
+	if v, ok := arguments["max"].(float64); ok && v > 0 {
+		book.Max = uint(v)
+	}
+	if v, _ := arguments["out"].(string); v != "" {
+		book.Out = v
+	}
+	if v, _ := arguments["volume-match"].(string); v != "" {
+		book.VolumeMatch = v
+	}
+	if v, _ := arguments["exclude"].(string); v != "" {
+		book.ExclusionPattern = v
+	}
+	if v, _ := arguments["unknow-title"].(string); v != "" {
+		book.UnknowTitle = v
+	}
+	if v, ok := arguments["separate-chapter-number"].(bool); ok {
+		book.SeparateChapterNumber = v
+	}
+	if v, ok := arguments["tips"].(bool); ok {
+		book.Tips = v
+	}
+
+	// 排队期间客户端可能已经取消请求,拿到锁后先确认还有必要干活。
+	s.convertMu.Lock()
+	defer s.convertMu.Unlock()
+	if err = ctx.Err(); err != nil {
+		logger.Error("request canceled before start", "error", err, "filename", filename)
+		return "", "", err
+	}
+
+	logger.Info("check start")
+	if err = core.Check(ctx, book, s.version); err != nil {
+		logger.Error("check failed", "error", err, "filename", filename)
+		return "", "", err
+	}
+
+	logger.Info("parse start")
+	if err = core.Parse(ctx, book); err != nil {
+		logger.Error("parse failed", "error", err, "filename", filename)
+		return "", "", err
+	}
+
+	conv := converter.Dispatcher{
+		Book: book,
+	}
+	logger.Info("convert start")
+	if err = conv.Convert(ctx); err != nil {
+		logger.Error("convert failed", "error", err, "filename", filename)
+		return "", "", err
+	}
+	if err = analytics.Analytics(ctx, s.version, secret, measurement, book.Format); err != nil {
+		logger.Debug("analytics failed", "error", err)
+	}
+
+	bookfile, err = outputPath(book)
+	if err != nil {
+		logger.Error("locate output file failed", "error", err, "out", book.Out)
+		return "", "", err
+	}
+	logger.Info("convert done", "file", bookfile)
+	return book.Bookname, bookfile, nil
 }
 
 // outputPath 返回本次转换主产物的绝对路径。

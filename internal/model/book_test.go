@@ -102,6 +102,22 @@ func TestSetDefaultCoverOrlyIdxZeroBecomesRandom(t *testing.T) {
 	}
 }
 
+func TestSetDefaultNormalizesCoverNone(t *testing.T) {
+	for _, value := range []string{"none", "None", "NONE"} {
+		book := Book{Cover: value}
+		SetDefault(&book)
+		if book.Cover != "" {
+			t.Errorf("Cover = %q 应归一化为空字符串, 实际 %q", value, book.Cover)
+		}
+	}
+
+	book := Book{Cover: "my.png"}
+	SetDefault(&book)
+	if book.Cover != "my.png" {
+		t.Errorf("本地封面路径不应被修改, 实际 %q", book.Cover)
+	}
+}
+
 func TestStyleOptions(t *testing.T) {
 	book := Book{
 		Align:         "left",

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"strings"
 
 	"golang.org/x/text/encoding"
 
@@ -161,6 +162,11 @@ func SetDefault(book *Book) {
 	book.Indent = utils.DefalutInt(book.Indent, 2)
 	book.Align = utils.DefaultString(book.Align, utils.GetEnv("KAF_CLI_ALIGN", "center"))
 	book.Cover = utils.DefaultString(book.Cover, "cover.png")
+	// none 是"不用封面"的写法,在这里归一化成空:
+	// 否则直接 SetDefault + Build 的调用方会把 "none" 当成图片文件名去读。
+	if strings.EqualFold(book.Cover, "none") {
+		book.Cover = ""
+	}
 	book.Bottom = utils.DefaultString(book.Bottom, "1em")
 	book.Lang = utils.DefaultString(book.Lang, utils.GetEnv("KAF_CLI_LANG", "zh"))
 	book.Format = utils.DefaultString(book.Format, utils.GetEnv("KAF_CLI_FORMAT", "all"))
