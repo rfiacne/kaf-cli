@@ -43,7 +43,7 @@ kaf-cli [选项]
 | `-volume-match` | string | `^第[0-9一二三四五六七八九十零〇百千两 ]+[卷部]` | 卷匹配规则。设为 `false` 禁用卷识别 |
 | `-exclude` | string | 自动 | 排除无效章节/卷的正则表达式 |
 | `-max` | uint | `35` | 标题最大字数，超过的标题会被忽略 |
-| `-unknow-title` | string | `章节正文` | 无法识别的章节默认名称 |
+| `-unknown-title` | string | `章节正文` | 无法识别的章节默认名称（旧名 `-unknow-title` 仍可用，两者等价） |
 
 ### 排版样式
 

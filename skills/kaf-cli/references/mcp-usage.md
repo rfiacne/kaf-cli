@@ -89,7 +89,7 @@ kaf-mcp 是 kaf-cli 的 MCP (Model Context Protocol) 服务器版本，可以集
 | `out` | string | 否 | 输出文件名（不含后缀），默认为书名 |
 | `volume-match` | string | 否 | 卷匹配正则，设为 `false` 禁用卷识别。默认自动匹配 |
 | `exclude` | string | 否 | 排除无效章节/卷的正则表达式 |
-| `unknow-title` | string | 否 | 未知章节默认名称，默认：章节正文 |
+| `unknown-title` | string | 否 | 未知章节默认名称，默认：章节正文（旧名 `unknow-title` 仍接受） |
 | `separate-chapter-number` | boolean | 否 | 是否分离章节序号和标题样式（序号单独一行），默认 false |
 | `tips` | boolean | 否 | 是否在书中添加软件教程，默认 true |
 

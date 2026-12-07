@@ -6,7 +6,12 @@
 //
 // 所有入口都接收 context.Context:解析大书、拉取在线封面、调用 kindlegen
 // 都可能耗时较久,取消 ctx 即可在下一个检查点安全退出。
-// 注意:接收 ctx 是本版本对库调用方的签名变更,原来无 ctx 的调用需要传入 context。
+//
+// 本分支对库调用方的破坏性变更(命令行、kaf-mcp、cgo 导出均不受影响):
+//   - 各入口新增 context.Context 首个参数,原来无 ctx 的调用需要传入 context
+//   - Book.UnknowTitle 改名为 Book.UnknownTitle(拼写修正)。结构体字段做不了别名,
+//     这一项只能破坏兼容;命令行与 mcp 参数已保留旧名作为别名
+//   - Book 新增 Warnings []string(非破坏性,但自定义了该结构体的调用方会看到新字段)
 package kafcli
 
 import (

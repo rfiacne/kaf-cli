@@ -15,10 +15,10 @@ func DefaultString(src, dst string) string {
 	return src
 }
 
-// DefalutInt 返回 src;src 为 0 时返回默认值 dst。
+// DefaultInt 返回 src;src 为 0 时返回默认值 dst。
 //
 // 名字里的拼写错误已经对外使用,保留以兼容既有调用方。
-func DefalutInt[T Number](src, dst T) T {
+func DefaultInt[T Number](src, dst T) T {
 	if src == 0 {
 		return dst
 	}

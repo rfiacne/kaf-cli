@@ -107,6 +107,8 @@ Usage of kaf-cli:
   -title-size string
     	章节标题字号, 单位rem, 不填时默认1.8
   -unknow-title string
+    	已废弃:请改用 -unknown-title,两者等价 (default "章节正文")
+  -unknown-title string
     	未知章节默认名称 (default "章节正文")
   -volume-match string
     	卷匹配规则,设置为false可以禁用卷识别 (default "^第[0-9一二三四五六七八九十零〇百千两 ]+[卷部]")

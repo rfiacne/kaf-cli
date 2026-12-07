@@ -48,8 +48,8 @@ func TestSetDefaultFillsZeroValues(t *testing.T) {
 	if book.Author != "YSTYLE" {
 		t.Errorf("Author = %q", book.Author)
 	}
-	if book.UnknowTitle != "章节正文" {
-		t.Errorf("UnknowTitle = %q", book.UnknowTitle)
+	if book.UnknownTitle != "章节正文" {
+		t.Errorf("UnknownTitle = %q", book.UnknownTitle)
 	}
 	if book.Max != 35 || book.Indent != 2 {
 		t.Errorf("Max/Indent = %d/%d, 期望 35/2", book.Max, book.Indent)
@@ -93,7 +93,7 @@ func TestSetDefaultRespectsUserValuesAndEnv(t *testing.T) {
 }
 
 // CoverOrlyIdx 用 0 表示"随机第 0 张",而零值也是 0:SetDefault 用
-// DefalutInt 会把显式的 0 变成 -1。这里记录当前行为,避免无声改变。
+// DefaultInt 会把显式的 0 变成 -1。这里记录当前行为,避免无声改变。
 func TestSetDefaultCoverOrlyIdxZeroBecomesRandom(t *testing.T) {
 	book := Book{CoverOrlyIdx: 0}
 	SetDefault(&book)

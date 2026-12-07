@@ -213,9 +213,9 @@ func Parse(ctx context.Context, book *model.Book) (err error) {
 
 			if !isExclusion && (isVolume || isChapter) {
 				if title == "" {
-					title = book.UnknowTitle
+					title = book.UnknownTitle
 				}
-				if content.Len() > 0 || title != book.UnknowTitle {
+				if content.Len() > 0 || title != book.UnknownTitle {
 					contentList = append(contentList, model.Section{
 						Title:   title,
 						Content: content.String(),
@@ -232,7 +232,7 @@ func Parse(ctx context.Context, book *model.Book) (err error) {
 	// 文件结尾:把最后一章写进去。空文件不产生空章节。
 	if content.Len() > 0 || title != "" {
 		if title == "" {
-			title = book.UnknowTitle
+			title = book.UnknownTitle
 		}
 		contentList = append(contentList, model.Section{
 			Title:   title,

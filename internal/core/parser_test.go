@@ -25,7 +25,7 @@ func writeBook(t *testing.T, content []byte) *model.Book {
 	return &model.Book{
 		Filename:         path,
 		Max:              35,
-		UnknowTitle:      "正文",
+		UnknownTitle:     "正文",
 		VolumeMatch:      model.VolumeMatch,
 		ExclusionPattern: model.DefaultExclusion,
 	}
@@ -98,13 +98,13 @@ func TestParseVolumeMatchFalseDisablesGrouping(t *testing.T) {
 	}
 }
 
-func TestParseWithoutChapterMarkerUsesUnknowTitle(t *testing.T) {
+func TestParseWithoutChapterMarkerUsesUnknownTitle(t *testing.T) {
 	sections := parseContent(t, "这里没有任何章节标题\n只有一段正文\n")
 	if len(sections) != 1 {
 		t.Fatalf("章节数 = %d, 期望 1", len(sections))
 	}
 	if sections[0].Title != "正文" {
-		t.Errorf("标题 = %q, 期望使用 UnknowTitle(正文)", sections[0].Title)
+		t.Errorf("标题 = %q, 期望使用 UnknownTitle(正文)", sections[0].Title)
 	}
 }
 
@@ -169,11 +169,11 @@ func TestParseTitleLongerThanMaxIsContent(t *testing.T) {
 
 func TestParseMissingFileReturnsErrorNotPanic(t *testing.T) {
 	book := &model.Book{
-		Filename:    filepath.Join(t.TempDir(), "没有这个文件.txt"),
-		Max:         35,
-		UnknowTitle: "正文",
-		VolumeMatch: model.VolumeMatch,
-		Match:       model.DefaultMatchTips,
+		Filename:     filepath.Join(t.TempDir(), "没有这个文件.txt"),
+		Max:          35,
+		UnknownTitle: "正文",
+		VolumeMatch:  model.VolumeMatch,
+		Match:        model.DefaultMatchTips,
 	}
 	if err := Parse(testCtx, book); err == nil {
 		t.Fatal("文件不存在时必须返回错误")

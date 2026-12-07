@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/mark3labs/mcp-go/server"
+
+	"github.com/ystyle/kaf-cli/internal/model"
 )
 
 // newTestService 注册一次工具:顺带覆盖 RegisterTools,并让 service 拿到版本号。
@@ -191,6 +193,58 @@ func TestConvertBookSerialisesConversions(t *testing.T) {
 	}
 	if results[0] == results[1] {
 		t.Errorf("两个请求返回了同一个产物路径: %q", results[0])
+	}
+}
+
+// 工具参数改名后旧名必须继续接受:已经配好的客户端不会改参数名。
+func TestApplyBookArgumentsAcceptsLegacyUnknownTitle(t *testing.T) {
+	book, err := model.NewBookSimple("书.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	applyBookArguments(book, map[string]any{"unknow-title": "旧名正文"})
+	if book.UnknownTitle != "旧名正文" {
+		t.Errorf("旧参数名没生效: %q", book.UnknownTitle)
+	}
+
+	book, err = model.NewBookSimple("书.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	applyBookArguments(book, map[string]any{"unknown-title": "新名正文"})
+	if book.UnknownTitle != "新名正文" {
+		t.Errorf("新参数名没生效: %q", book.UnknownTitle)
+	}
+
+	// 两个同时给时新名优先。
+	book, err = model.NewBookSimple("书.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	applyBookArguments(book, map[string]any{"unknown-title": "新", "unknow-title": "旧"})
+	if book.UnknownTitle != "新" {
+		t.Errorf("新旧同时传时应取新名, 实际 %q", book.UnknownTitle)
+	}
+}
+
+// JSON-RPC 里的数字都是 float64,映射时转错了不会报错只会默默丢参数。
+func TestApplyBookArgumentsMapsNumbersAndDefaults(t *testing.T) {
+	book, err := model.NewBookSimple("书.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	applyBookArguments(book, map[string]any{
+		"indent":                  float64(4),
+		"max":                     float64(50),
+		"cover-orly-idx":          float64(7),
+		"separate-chapter-number": true,
+	})
+	if book.Format != "epub" {
+		t.Errorf("format 缺省时应为 epub, 实际 %q", book.Format)
+	}
+	if book.Indent != 4 || book.Max != 50 || book.CoverOrlyIdx != 7 || !book.SeparateChapterNumber {
+		t.Errorf("数值/布尔参数映射错误: indent=%d max=%d idx=%d sep=%v",
+			book.Indent, book.Max, book.CoverOrlyIdx, book.SeparateChapterNumber)
 	}
 }
 

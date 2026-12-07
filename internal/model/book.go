@@ -62,7 +62,7 @@ type Book struct {
 	Max                   uint      // 标题最大字数
 	Indent                uint      // 段落缩进字段
 	Align                 string    // 标题对齐方式
-	UnknowTitle           string    // 未知章节名称
+	UnknownTitle          string    // 未知章节名称
 	Cover                 string    // 封面图片
 	CoverOrlyColor        string    // 生成封面图片的颜色
 	CoverOrlyIdx          int       // 生成封面图片的动物
@@ -164,9 +164,9 @@ func SetDefault(book *Book) {
 	book.Match = utils.DefaultString(book.Match, DefaultMatchTips)
 	book.VolumeMatch = utils.DefaultString(book.VolumeMatch, VolumeMatch)
 	book.Author = utils.DefaultString(book.Author, "YSTYLE")
-	book.UnknowTitle = utils.DefaultString(book.UnknowTitle, "章节正文")
-	book.Max = utils.DefalutInt(book.Max, 35)
-	book.Indent = utils.DefalutInt(book.Indent, 2)
+	book.UnknownTitle = utils.DefaultString(book.UnknownTitle, "章节正文")
+	book.Max = utils.DefaultInt(book.Max, 35)
+	book.Indent = utils.DefaultInt(book.Indent, 2)
 	book.Align = utils.DefaultString(book.Align, utils.GetEnv("KAF_CLI_ALIGN", "center"))
 	book.Cover = utils.DefaultString(book.Cover, DefaultCoverFile)
 	// none 是"不用封面"的写法,在这里归一化成空:
@@ -177,6 +177,6 @@ func SetDefault(book *Book) {
 	book.Bottom = utils.DefaultString(book.Bottom, "1em")
 	book.Lang = utils.DefaultString(book.Lang, utils.GetEnv("KAF_CLI_LANG", "zh"))
 	book.Format = utils.DefaultString(book.Format, utils.GetEnv("KAF_CLI_FORMAT", "all"))
-	book.CoverOrlyIdx = utils.DefalutInt(book.CoverOrlyIdx, -1)
+	book.CoverOrlyIdx = utils.DefaultInt(book.CoverOrlyIdx, -1)
 	book.ExclusionPattern = utils.DefaultString(book.ExclusionPattern, DefaultExclusion) // 默认排除规则
 }

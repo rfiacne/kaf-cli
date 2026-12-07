@@ -115,7 +115,7 @@ func (s *ConverterService) RegisterTools(srv *server.MCPServer, version string) 
 		mcp.WithString("exclude",
 			mcp.Description("排除无效章节/卷的正则表达式"),
 		),
-		mcp.WithString("unknow-title",
+		mcp.WithString("unknown-title",
 			mcp.Description("未知章节默认名称。默认: 章节正文"),
 		),
 		mcp.WithBoolean("separate-chapter-number",
@@ -169,6 +169,62 @@ func (s *ConverterService) convertBook(ctx context.Context, arguments map[string
 	// mcp 走 stdio,stdout 承载 JSON-RPC 帧,转换进度必须丢弃。
 	book.Printer = progress.Nop()
 
+	applyBookArguments(book, arguments)
+
+	// 排队期间客户端可能已经取消请求,拿到锁后先确认还有必要干活。
+	select {
+	case s.slot() <- struct{}{}:
+		defer func() { <-s.slot() }()
+	case <-ctx.Done():
+		logger.Error("request canceled while queued", "error", ctx.Err(), "filename", filename)
+		return "", "", fmt.Errorf("等待转换队列时被取消: %w", ctx.Err())
+	}
+	if err = ctx.Err(); err != nil {
+		logger.Error("request canceled before start", "error", err, "filename", filename)
+		return "", "", err
+	}
+
+	logger.Info("check start")
+	if err = core.Check(ctx, book, s.version); err != nil {
+		logger.Error("check failed", "error", err, "filename", filename)
+		return "", "", err
+	}
+
+	logger.Info("parse start")
+	if err = core.Parse(ctx, book); err != nil {
+		logger.Error("parse failed", "error", err, "filename", filename)
+		return "", "", err
+	}
+
+	conv := converter.Dispatcher{
+		Book: book,
+	}
+	logger.Info("convert start")
+	if err = conv.Convert(ctx); err != nil {
+		logger.Error("convert failed", "error", err, "filename", filename)
+		return "", "", err
+	}
+	if err = analytics.Analytics(ctx, s.version, secret, measurement, book.Format); err != nil {
+		logger.Debug("analytics failed", "error", err)
+	}
+
+	files, err := outputPaths(book)
+	if err != nil {
+		logger.Error("locate output file failed", "error", err, "out", book.Out)
+		return "", "", err
+	}
+	bookfile = files[0]
+	if len(book.Warnings) > 0 {
+		logger.Warn("convert finished with warnings", "warnings", book.Warnings)
+	}
+	logger.Info("convert done", "files", files)
+	return summarizeProducts(book.Bookname, files, book.Warnings), bookfile, nil
+}
+
+// applyBookArguments 把 kaf_convert 的工具参数映射到 Book 上。
+// JSON 里的数字统一是 float64,未提供的参数保持默认值。
+// 单独拆出来是为了参数映射(尤其是改名的兼容分支)能不起转换就测试。
+func applyBookArguments(book *model.Book, arguments map[string]any) {
 	if v, _ := arguments["author"].(string); v != "" {
 		book.Author = v
 	}
@@ -231,8 +287,12 @@ func (s *ConverterService) convertBook(ctx context.Context, arguments map[string
 	if v, _ := arguments["exclude"].(string); v != "" {
 		book.ExclusionPattern = v
 	}
-	if v, _ := arguments["unknow-title"].(string); v != "" {
-		book.UnknowTitle = v
+	// 参数名拼写已修正为 unknown-title;旧名 unknow-title 继续接受,
+	// 因为客户端配置里的参数名可能已经写好了,不能突然失效。
+	if v, _ := arguments["unknown-title"].(string); v != "" {
+		book.UnknownTitle = v
+	} else if v, _ := arguments["unknow-title"].(string); v != "" {
+		book.UnknownTitle = v
 	}
 	if v, ok := arguments["separate-chapter-number"].(bool); ok {
 		book.SeparateChapterNumber = v
@@ -240,55 +300,6 @@ func (s *ConverterService) convertBook(ctx context.Context, arguments map[string
 	if v, ok := arguments["tips"].(bool); ok {
 		book.Tips = v
 	}
-
-	// 排队期间客户端可能已经取消请求,拿到锁后先确认还有必要干活。
-	select {
-	case s.slot() <- struct{}{}:
-		defer func() { <-s.slot() }()
-	case <-ctx.Done():
-		logger.Error("request canceled while queued", "error", ctx.Err(), "filename", filename)
-		return "", "", fmt.Errorf("等待转换队列时被取消: %w", ctx.Err())
-	}
-	if err = ctx.Err(); err != nil {
-		logger.Error("request canceled before start", "error", err, "filename", filename)
-		return "", "", err
-	}
-
-	logger.Info("check start")
-	if err = core.Check(ctx, book, s.version); err != nil {
-		logger.Error("check failed", "error", err, "filename", filename)
-		return "", "", err
-	}
-
-	logger.Info("parse start")
-	if err = core.Parse(ctx, book); err != nil {
-		logger.Error("parse failed", "error", err, "filename", filename)
-		return "", "", err
-	}
-
-	conv := converter.Dispatcher{
-		Book: book,
-	}
-	logger.Info("convert start")
-	if err = conv.Convert(ctx); err != nil {
-		logger.Error("convert failed", "error", err, "filename", filename)
-		return "", "", err
-	}
-	if err = analytics.Analytics(ctx, s.version, secret, measurement, book.Format); err != nil {
-		logger.Debug("analytics failed", "error", err)
-	}
-
-	files, err := outputPaths(book)
-	if err != nil {
-		logger.Error("locate output file failed", "error", err, "out", book.Out)
-		return "", "", err
-	}
-	bookfile = files[0]
-	if len(book.Warnings) > 0 {
-		logger.Warn("convert finished with warnings", "warnings", book.Warnings)
-	}
-	logger.Info("convert done", "files", files)
-	return summarizeProducts(book.Bookname, files, book.Warnings), bookfile, nil
 }
 
 // outputPaths 返回本次转换实际生成的全部产物绝对路径,按 epub > azw3 > mobi 排序。
