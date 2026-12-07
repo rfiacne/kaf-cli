@@ -30,14 +30,23 @@ var (
 )
 
 // KafConvert 转换一本书。params 是 model.Book 的 JSON。
-// 返回 0 表示成功,非 0 是各阶段的错误码。
+// 返回 0 表示成功,非 0 是各阶段的错误码:
+// 1=参数错误、2=参数校验失败、3=解析失败、4=转换失败。
 //
 // 转换过程中的进度信息会被丢弃:cgo 宿主进程的 stdout 不属于本库。
 //
 //export KafConvert
 func KafConvert(params *C.char) int64 {
+	return convertBook(C.GoString(params))
+}
+
+// convertBook 是 KafConvert 的实体,进出都是 Go 类型。
+// 下面两个导出函数刻意只留一行:Go 不允许在 _test.go 里用 cgo,
+// 边界层无法直接用单测覆盖,所以把可测逻辑全部下沉到这里,
+// 导出层则由 TestSharedLibraryExportsAPI 编真实动态库验证符号进了 ABI。
+func convertBook(params string) int64 {
 	var book model.Book
-	if err := json.Unmarshal([]byte(C.GoString(params)), &book); err != nil {
+	if err := json.Unmarshal([]byte(params), &book); err != nil {
 		return 1
 	}
 	book.Printer = progress.Nop()
@@ -68,24 +77,29 @@ func KafConvert(params *C.char) int64 {
 //
 //export KafPreview
 func KafPreview(params *C.char) *C.char {
+	return C.CString(previewBook(C.GoString(params)))
+}
+
+// previewBook 是 KafPreview 的实体,返回 Go 字符串。
+func previewBook(params string) string {
 	var bookArg model.Book
-	if err := json.Unmarshal([]byte(C.GoString(params)), &bookArg); err != nil {
-		return C.CString(fmt.Sprintf("ERROR: 参数错误, %s", err.Error()))
+	if err := json.Unmarshal([]byte(params), &bookArg); err != nil {
+		return fmt.Sprintf("ERROR: 参数错误, %s", err.Error())
 	}
 	bookArg.Printer = progress.Nop()
 	// 同上:cgo 入口没有取消信号。
 	ctx := context.Background()
 	if err := core.Check(ctx, &bookArg, version); err != nil {
-		return C.CString(fmt.Sprintf("ERROR: 参数错误, %s", err.Error()))
+		return fmt.Sprintf("ERROR: 参数错误, %s", err.Error())
 	}
 	if err := core.Parse(ctx, &bookArg); err != nil {
-		return C.CString(fmt.Sprintf("ERROR: 解析错误, %s", err.Error()))
+		return fmt.Sprintf("ERROR: 解析错误, %s", err.Error())
 	}
 	bs, err := json.Marshal(bookArg.SectionList)
 	if err != nil {
-		return C.CString(fmt.Sprintf("ERROR: 序列化章节失败, %s", err.Error()))
+		return fmt.Sprintf("ERROR: 序列化章节失败, %s", err.Error())
 	}
-	return C.CString(string(bs))
+	return string(bs)
 }
 
 func main() {
