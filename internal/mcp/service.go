@@ -284,8 +284,11 @@ func (s *ConverterService) convertBook(ctx context.Context, arguments map[string
 		return "", "", err
 	}
 	bookfile = files[0]
+	if len(book.Warnings) > 0 {
+		logger.Warn("convert finished with warnings", "warnings", book.Warnings)
+	}
 	logger.Info("convert done", "files", files)
-	return summarizeProducts(book.Bookname, files), bookfile, nil
+	return summarizeProducts(book.Bookname, files, book.Warnings), bookfile, nil
 }
 
 // outputPaths 返回本次转换实际生成的全部产物绝对路径,按 epub > azw3 > mobi 排序。
@@ -326,9 +329,14 @@ func azw3CandidateNames(book *model.Book) []string {
 
 // summarizeProducts 给工具结果拼一句人话。拆卷时只报第一个文件等于把剩下的卷藏起来,
 // 调用方(模型)需要完整列表才能把所有卷都给用户。
-func summarizeProducts(bookname string, files []string) string {
-	if len(files) == 1 {
-		return bookname
+// 非致命提示也拼进去,否则用户会以为封面真的生成了。
+func summarizeProducts(bookname string, files, warnings []string) string {
+	text := bookname
+	if len(files) > 1 {
+		text = fmt.Sprintf("%s(共 %d 个文件: %s)", bookname, len(files), strings.Join(files, "、"))
 	}
-	return fmt.Sprintf("%s(共 %d 个文件: %s)", bookname, len(files), strings.Join(files, "、"))
+	for _, w := range warnings {
+		text += "\n提示: " + w
+	}
+	return text
 }

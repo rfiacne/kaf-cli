@@ -71,15 +71,23 @@ func TestOutputPathsIncludesAzw3Chunks(t *testing.T) {
 	}
 
 	// 拆卷时结果文本要把全部卷列出,否则剩下的卷对用户隐身的。
-	summary := summarizeProducts("书名", got)
+	summary := summarizeProducts("书名", got, nil)
 	if !strings.Contains(summary, "2 个文件") || !strings.Contains(summary, want2) {
 		t.Errorf("摘要应列出全部产物: %q", summary)
 	}
 }
 
 func TestSummarizeProductsSingleFileIsJustBookname(t *testing.T) {
-	if got := summarizeProducts("书名", []string{"/x/书.epub"}); got != "书名" {
+	if got := summarizeProducts("书名", []string{"/x/书.epub"}, nil); got != "书名" {
 		t.Errorf("单产物摘要 = %q, 期望就是书名", got)
+	}
+}
+
+// 封面降级这类提示必须随结果一起告知,否则用户会以为封面真生成了。
+func TestSummarizeProductsAppendsWarnings(t *testing.T) {
+	got := summarizeProducts("书名", []string{"/x/书.epub"}, []string{"在线封面生成失败(x),已改用无封面继续转换"})
+	if !strings.Contains(got, "书名") || !strings.Contains(got, "封面") {
+		t.Errorf("摘要应同时包含书名和提示: %q", got)
 	}
 }
 

@@ -112,6 +112,78 @@ func TestCheckSanitizesDerivedOutName(t *testing.T) {
 	}
 }
 
+// 封面只是装饰,在线服务不可用时应该降级成无封面继续转换,
+// 而不是让一本几百章的书白跑。以前这里直接 return err,离线就转不了书。
+func TestCheckDegradesWhenOnlineCoverFails(t *testing.T) {
+	old := genCover
+	genCover = func(_ context.Context, _, _, _ string, _ int) (string, string, error) {
+		return "", "", errors.New("封面服务不可用")
+	}
+	t.Cleanup(func() { genCover = old })
+
+	book := &model.Book{Filename: "书.txt", Cover: "orly"}
+	if err := Check(testCtx, book, "test"); err != nil {
+		t.Fatalf("封面失败不该让整个转换失败: %v", err)
+	}
+	if book.Cover != "" {
+		t.Errorf("降级后应不使用封面, 实际 Cover = %q", book.Cover)
+	}
+	if len(book.Warnings) != 1 || !strings.Contains(book.Warnings[0], "封面") {
+		t.Errorf("降级必须留下提示, 实际 Warnings = %v", book.Warnings)
+	}
+}
+
+// 取消是调用方主动停手,不能当成"封面服务坏了"静默降级。
+func TestCheckPropagatesCancellationDuringCover(t *testing.T) {
+	old := genCover
+	genCover = func(ctx context.Context, _, _, _ string, _ int) (string, string, error) {
+		<-ctx.Done()
+		return "", "", ctx.Err()
+	}
+	t.Cleanup(func() { genCover = old })
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	book := &model.Book{Filename: "书.txt", Cover: "orly"}
+	if err := Check(ctx, book, "test"); !errors.Is(err, context.Canceled) {
+		t.Errorf("取消应原样传播, 实际: %v", err)
+	}
+	if len(book.Warnings) != 0 {
+		t.Errorf("取消不是降级, 不该记提示: %v", book.Warnings)
+	}
+}
+
+// 用户显式指定的封面找不到,十有八九是路径打错了,必须告知。
+func TestCheckWarnsOnMissingExplicitCover(t *testing.T) {
+	book := &model.Book{Filename: "书.txt", Cover: "确实不存在的封面.jpg"}
+	if err := Check(testCtx, book, "test"); err != nil {
+		t.Fatalf("Check 失败: %v", err)
+	}
+	if book.Cover != "" {
+		t.Errorf("不存在的封面应降级为无封面, 实际 %q", book.Cover)
+	}
+	if len(book.Warnings) != 1 || !strings.Contains(book.Warnings[0], "确实不存在的封面.jpg") {
+		t.Errorf("应提示是哪个封面找不到: %v", book.Warnings)
+	}
+}
+
+// 默认的 cover.png 找不到是拖拽模式的常态,不能刷屏。
+func TestCheckSilentlySkipsMissingDefaultCover(t *testing.T) {
+	if _, err := os.Stat(model.DefaultCoverFile); err == nil {
+		t.Skipf("工作目录下恰好有 %s, 无法验证静默降级", model.DefaultCoverFile)
+	}
+	book := &model.Book{Filename: "书.txt", Cover: model.DefaultCoverFile}
+	if err := Check(testCtx, book, "test"); err != nil {
+		t.Fatalf("Check 失败: %v", err)
+	}
+	if book.Cover != "" {
+		t.Errorf("默认封面缺失应降级, 实际 %q", book.Cover)
+	}
+	if len(book.Warnings) != 0 {
+		t.Errorf("默认封面缺失不该刷屏: %v", book.Warnings)
+	}
+}
+
 func TestCompileRegexRejectsInvalidPatterns(t *testing.T) {
 	tests := []struct {
 		name       string

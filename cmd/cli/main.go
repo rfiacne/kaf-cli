@@ -119,6 +119,13 @@ func run(args []string) int {
 		return exitUsage
 	}
 	book.Printer = progress.New(os.Stdout)
+	// 非致命提示(封面服务不可用等)统一在退出前打到 stderr,
+	// 不管从哪个 return 出去都不会漏。
+	defer func() {
+		for _, w := range book.Warnings {
+			fmt.Fprintf(os.Stderr, "提示: %s\n", w)
+		}
+	}()
 	fs := newBookFlags(book)
 
 	// Ctrl-C 取消整条转换链路:解析、在线封面请求、kindlegen 子进程都会停下。

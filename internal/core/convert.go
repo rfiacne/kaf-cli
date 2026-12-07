@@ -72,16 +72,28 @@ func setDefaultValues(book *model.Book) {
 	book.Lang = utils.ParseLang(book.Lang)
 }
 
+// genCover 是 utils.GenCover 的引用,只是为了在测试里替换成
+// "封面服务不可用"而不用真去联网。
+var genCover = utils.GenCover
+
 // handleCover 处理封面配置:空值和 none 表示不使用, gen/orly 表示联网生成,
-// 其他值按本地文件处理,文件不存在时降级为无封面。
+// 其他值按本地文件处理。封面只是装饰,拿不到不该让整本书转不出来,
+// 所以除取消之外均降级为无封面并记一条 Warnings。
 func handleCover(ctx context.Context, book *model.Book) error {
 	switch book.Cover {
 	case "", "none":
 		book.Cover = ""
 	case "gen", "orly":
-		cover, dir, err := utils.GenCover(ctx, book.Bookname, book.Author, book.CoverOrlyColor, book.CoverOrlyIdx)
+		cover, dir, err := genCover(ctx, book.Bookname, book.Author, book.CoverOrlyColor, book.CoverOrlyIdx)
 		if err != nil {
-			return err
+			// 取消必须原样传播:那是调用方主动停手,不是封面服务不可用。
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return fmt.Errorf("生成封面已取消: %w", ctxErr)
+			}
+			// 封面服务挂了、离线、返回错误页都不该毁掉一整本书的转换。
+			book.Cover = ""
+			book.Warnings = append(book.Warnings, fmt.Sprintf("在线封面生成失败(%v),已改用无封面继续转换", err))
+			return nil
 		}
 		book.Cover = cover
 		book.CoverTempDir = dir
@@ -91,6 +103,11 @@ func handleCover(ctx context.Context, book *model.Book) error {
 			return fmt.Errorf("检查封面文件失败: %w", err)
 		}
 		if !exists {
+			// 默认的 cover.png 找不到是常态(拖拽模式),不需要刷屏;
+			// 用户显式指定的路径找不到多半是打错字,必须说一声。
+			if book.Cover != model.DefaultCoverFile {
+				book.Warnings = append(book.Warnings, fmt.Sprintf("指定的封面 %s 不存在,已改用无封面继续转换", book.Cover))
+			}
 			book.Cover = ""
 		}
 	}

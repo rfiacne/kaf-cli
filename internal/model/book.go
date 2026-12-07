@@ -28,6 +28,9 @@ const (
 	DefaultMatchTips = "^第[0-9一二三四五六七八九十零〇百千两 ]+[章回节集幕卷部]|^[Ss]ection.{1,20}$|^[Cc]hapter.{1,20}$|^[Pp]age.{1,20}$|^\\d{1,4}$|^\\d+、$|^引子$|^楔子$|^章节目录|^章节|^序章|^最终章 \\w{1,20}$|^番外\\d?\\w{0,20}|^完本感言.{0,4}$"
 	// DefaultExclusion 排除会被误判成章节的止文本。
 	DefaultExclusion = "^第[0-9一二三四五六七八九十零〇百千两 ]+(部门|部队|部属|部分|部件|部落|部.*：$)"
+	// DefaultCoverFile 是默认封面文件名。它找不到时静默跳过(拖拽模式下很常见),
+	// 而用户显式指定的封面找不到时要提示。
+	DefaultCoverFile = "cover.png"
 	// Tutorial 是 -tips 开启时追到书末的说明文字。
 	Tutorial = `本书由kaf-cli生成: <br/>
 制作教程: <a href='https://ystyle.top/2019-12-31/txt-converto-epub-and-mobi/'>https://ystyle.top/2019-12-31/txt-converto-epub-and-mobi</a>
@@ -88,7 +91,11 @@ type Book struct {
 	// CoverTempDir 是 -cover orly 生成的封面所在临时目录,
 	// 转换结束后由 Dispatcher 整体删除;用户自备封面时为空。
 	CoverTempDir string
-	Version      string
+	// Warnings 是转换过程中的非致命提示,比如在线封面服务不可用已经跳过。
+	// 不影响转换成败:调用方(命令行、mcp)自行决定怎么展示,
+	// cgo 调用方没有输出通道可以直接忽略。
+	Warnings []string
+	Version  string
 }
 
 // StyleOptions 返回这本书的样式参数,供各格式转换器组装 CSS。
@@ -161,7 +168,7 @@ func SetDefault(book *Book) {
 	book.Max = utils.DefalutInt(book.Max, 35)
 	book.Indent = utils.DefalutInt(book.Indent, 2)
 	book.Align = utils.DefaultString(book.Align, utils.GetEnv("KAF_CLI_ALIGN", "center"))
-	book.Cover = utils.DefaultString(book.Cover, "cover.png")
+	book.Cover = utils.DefaultString(book.Cover, DefaultCoverFile)
 	// none 是"不用封面"的写法,在这里归一化成空:
 	// 否则直接 SetDefault + Build 的调用方会把 "none" 当成图片文件名去读。
 	if strings.EqualFold(book.Cover, "none") {
