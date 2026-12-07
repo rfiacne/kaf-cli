@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -34,6 +35,9 @@ func Check(ctx context.Context, book *model.Book, version string) error {
 	}
 	parseBookInfoFromFilename(book)
 	setDefaultValues(book)
+	if err := validateOutputDir(book); err != nil {
+		return err
+	}
 	if err := handleCover(ctx, book); err != nil {
 		return err
 	}
@@ -75,6 +79,24 @@ func setDefaultValues(book *model.Book) {
 // genCover 是 utils.GenCover 的引用,只是为了在测试里替换成
 // "封面服务不可用"而不用真去联网。
 var genCover = utils.GenCover
+
+// validateOutputDir 在解析开始之前确认输出目录存在。
+// 产物真正落盘是在整本书解析完之后,目录不存在的话要白等几十秒
+// 才看到一句 "The system cannot find the path specified",又慢又看不出该干什么。
+func validateOutputDir(book *model.Book) error {
+	dir := filepath.Dir(book.Out)
+	info, err := os.Stat(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("输出目录不存在: %s(请先建好目录,或者改一下 -out)", dir)
+	}
+	if err != nil {
+		return fmt.Errorf("检查输出目录 %s 失败: %w", dir, err)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("输出目录 %s 不是一个目录", dir)
+	}
+	return nil
+}
 
 // handleCover 处理封面配置:空值和 none 表示不使用, gen/orly 表示联网生成,
 // 其他值按本地文件处理。封面只是装饰,拿不到不该让整本书转不出来,

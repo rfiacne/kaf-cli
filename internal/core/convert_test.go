@@ -184,6 +184,45 @@ func TestCheckSilentlySkipsMissingDefaultCover(t *testing.T) {
 	}
 }
 
+// 回归测试:目录不存在时以前要把整本书解析完、跑到写盘那一步才失败,
+// 拿到一句系统级的"找不到路径"。长书要白等几十秒。
+func TestCheckFailsFastOnMissingOutputDir(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "确实不存在", "书")
+	book := &model.Book{Filename: "书.txt", Out: missing}
+
+	err := Check(testCtx, book, "test")
+	if err == nil {
+		t.Fatal("输出目录不存在时必须报错")
+	}
+	if !strings.Contains(err.Error(), "输出目录不存在") {
+		t.Errorf("错误信息要说清哪里不对: %v", err)
+	}
+	if !strings.Contains(err.Error(), "确实不存在") {
+		t.Errorf("错误信息里应带上那个目录: %v", err)
+	}
+}
+
+// 输出名不带目录是常态(只传了个书名),不能被当成非法。
+func TestCheckAcceptsBareOutputName(t *testing.T) {
+	book := &model.Book{Filename: "书.txt", Out: "书"}
+	if err := Check(testCtx, book, "test"); err != nil {
+		t.Errorf("不带目录的输出名应该通过: %v", err)
+	}
+}
+
+func TestCheckRejectsOutputDirThatIsAFile(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "我是一文件")
+	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	book := &model.Book{Filename: "书.txt", Out: filepath.Join(file, "书")}
+
+	if err := Check(testCtx, book, "test"); err == nil || !strings.Contains(err.Error(), "不是一个目录") {
+		t.Errorf("输出目录是个文件时应报错, 实际: %v", err)
+	}
+}
+
 func TestCompileRegexRejectsInvalidPatterns(t *testing.T) {
 	tests := []struct {
 		name       string
