@@ -1,0 +1,269 @@
+package converter
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/766b/mobi"
+
+	"github.com/ystyle/kaf-cli/internal/model"
+	"github.com/ystyle/kaf-cli/internal/progress"
+)
+
+// testCtx 是各个测试用的背景 context。
+var testCtx = context.Background()
+
+func TestFormatsToBuild(t *testing.T) {
+	tests := []struct {
+		format          string
+		epub, mobi, azw bool
+	}{
+		{"epub", true, false, false},
+		{"mobi", true, true, false},
+		{"azw3", false, false, true},
+		{"all", true, true, true},
+		// 未知取值按 all 处理,与历史行为一致
+		{"", true, true, true},
+		{"pdf", true, true, true},
+	}
+	for _, tt := range tests {
+		epub, mobi, azw := formatsToBuild(tt.format)
+		if epub != tt.epub || mobi != tt.mobi || azw != tt.azw {
+			t.Errorf("formatsToBuild(%q) = (%v,%v,%v), 期望 (%v,%v,%v)",
+				tt.format, epub, mobi, azw, tt.epub, tt.mobi, tt.azw)
+		}
+	}
+}
+
+func TestParseChapterTitle(t *testing.T) {
+	tests := []struct {
+		title      string
+		wantNumber string
+		wantText   string
+	}{
+		{"第一章 初见", "第一章", "初见"},
+		{"第12章 归途", "第12章", "归途"},
+		{"1. 起点", "1.", "起点"},
+		{"一、缘起", "一、", "缘起"},
+		{"引子", "引子", ""},
+		{"番外 后日谈", "番外", "后日谈"},
+		// 没有序号时必须整体作为标题返回
+		{"无序号标题", "", "无序号标题"},
+		{"", "", ""},
+	}
+	for _, tt := range tests {
+		number, text := parseChapterTitle(tt.title)
+		if number != tt.wantNumber || text != tt.wantText {
+			t.Errorf("parseChapterTitle(%q) = (%q,%q), 期望 (%q,%q)",
+				tt.title, number, text, tt.wantNumber, tt.wantText)
+		}
+	}
+}
+
+func TestSectionSliceChunk(t *testing.T) {
+	sections := make([]model.Section, 5)
+
+	tests := []struct {
+		name     string
+		in       []model.Section
+		size     int
+		wantLen  int
+		wantLast int
+	}{
+		{"整除", sections[:4], 2, 2, 2},
+		{"有余数", sections, 2, 3, 1},
+		{"size 大于长度", sections, 10, 1, 5},
+		{"空列表", nil, 2, 1, 0},
+		// size<=0 以前会让循环永不推进,死循环
+		{"size 为 0", sections, 0, 1, 5},
+		{"size 为负", sections, -1, 1, 5},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := SectionSliceChunk(tt.in, tt.size)
+			if len(got) != tt.wantLen {
+				t.Fatalf("块数 = %d, 期望 %d", len(got), tt.wantLen)
+			}
+			if len(got[len(got)-1]) != tt.wantLast {
+				t.Errorf("最后一块大小 = %d, 期望 %d", len(got[len(got)-1]), tt.wantLast)
+			}
+			var total int
+			for _, chunk := range got {
+				total += len(chunk)
+			}
+			if total != len(tt.in) {
+				t.Errorf("拆分后总数 = %d, 期望 %d", total, len(tt.in))
+			}
+		})
+	}
+}
+
+func TestMobiOutputPath(t *testing.T) {
+	if got := mobiOutputPath(filepath.Join("out", "book.epub")); got != filepath.Join("out", "book.mobi") {
+		t.Errorf("mobiOutputPath = %q", got)
+	}
+}
+
+// buildBook 构造一本只含两个章节、输出到临时目录的书。
+// 只测 epub/azw3:mobi 依赖外部 kindlegen,机器之间不可比。
+func buildBook(t *testing.T, format string) *model.Book {
+	t.Helper()
+	return &model.Book{
+		Filename: "book.txt",
+		Bookname: "测试书",
+		Author:   "测试作者",
+		Lang:     "zh",
+		Align:    "center",
+		Bottom:   "1em",
+		Indent:   2,
+		Max:      35,
+		Format:   format,
+		Out:      filepath.Join(t.TempDir(), "out"),
+		Printer:  progress.Nop(),
+		SectionList: []model.Section{
+			{Title: "第一章 起", Content: "<p class=\"content\">正文A</p>"},
+			{Title: "第二章 走", Content: "<p class=\"content\">正文B</p>"},
+		},
+	}
+}
+
+func TestEpubBuildWritesFile(t *testing.T) {
+	book := buildBook(t, "epub")
+	if err := NewEpubConverter().Build(testCtx, *book); err != nil {
+		t.Fatalf("Build 失败: %v", err)
+	}
+	info, err := os.Stat(book.Out + ".epub")
+	if err != nil {
+		t.Fatalf("epub 未生成: %v", err)
+	}
+	if info.Size() == 0 {
+		t.Error("epub 文件为空")
+	}
+}
+
+func TestAzw3BuildWritesFile(t *testing.T) {
+	book := buildBook(t, "azw3")
+	if err := NewAzw3Converter().Build(testCtx, *book); err != nil {
+		t.Fatalf("Build 失败: %v", err)
+	}
+	if _, err := os.Stat(book.Out + ".azw3"); err != nil {
+		t.Fatalf("azw3 未生成: %v", err)
+	}
+}
+
+// 回归测试:自定义 CSS 文件不存在时,错误必须一路返回,
+// 不能静默产出一本没有样式的书。
+func TestEpubBuildReportsMissingCustomCSS(t *testing.T) {
+	book := buildBook(t, "epub")
+	book.CustomCSSFile = filepath.Join(t.TempDir(), "没有这个文件.css")
+	err := NewEpubConverter().Build(testCtx, *book)
+	if err == nil {
+		t.Fatal("CSS 文件缺失时 Build 必须返回错误")
+	}
+	if !strings.Contains(err.Error(), "CSS") {
+		t.Errorf("错误信息应指明 CSS 问题: %v", err)
+	}
+}
+
+// 回归测试:Dispatcher.Convert 曾经无论成败都返回 nil,
+// 导致命令行退出码恒为 0、mcp 永远报成功。
+func TestDispatcherReturnsBuildError(t *testing.T) {
+	book := buildBook(t, "epub")
+	// 输出目录不存在,写文件必然失败
+	book.Out = filepath.Join(t.TempDir(), "没有这个目录", "out")
+	d := Dispatcher{Book: book}
+	err := d.Convert(testCtx)
+	if err == nil {
+		t.Fatal("转换失败时 Convert 必须返回非 nil")
+	}
+	if !strings.Contains(err.Error(), "epub") {
+		t.Errorf("错误信息应指明失败的格式: %v", err)
+	}
+}
+
+func TestDispatcherSuccessReturnsNil(t *testing.T) {
+	book := buildBook(t, "epub")
+	if err := (&Dispatcher{Book: book}).Convert(testCtx); err != nil {
+		t.Fatalf("Convert 失败: %v", err)
+	}
+	if _, err := os.Stat(book.Out + ".epub"); err != nil {
+		t.Errorf("epub 未生成: %v", err)
+	}
+}
+
+func TestDispatcherNilBook(t *testing.T) {
+	if err := (&Dispatcher{}).Convert(testCtx); err == nil {
+		t.Fatal("Book 为 nil 时必须返回错误,不能 panic")
+	}
+}
+
+// 已取消的 context 必须在写任何产物之前退出。
+func TestDispatcherRespectsCancellation(t *testing.T) {
+	book := buildBook(t, "epub")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	err := (&Dispatcher{Book: book}).Convert(ctx)
+	if err == nil {
+		t.Fatal("context 已取消时必须返回错误")
+	}
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("错误应能被 errors.Is(err, context.Canceled) 识别: %v", err)
+	}
+	if _, statErr := os.Stat(book.Out + ".epub"); statErr == nil {
+		t.Error("取消后不应留下 epub 产物")
+	}
+}
+
+// 转换结束后必须删掉联网生成的封面临时目录。
+func TestDispatcherCleansCoverTempDir(t *testing.T) {
+	book := buildBook(t, "epub")
+	dir, err := os.MkdirTemp("", "kaf-cover")
+	if err != nil {
+		t.Fatal(err)
+	}
+	book.CoverTempDir = dir
+
+	if err := (&Dispatcher{Book: book}).Convert(testCtx); err != nil {
+		t.Fatalf("Convert 失败: %v", err)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Errorf("封面临时目录未清理: %v", err)
+	}
+	if book.CoverTempDir != "" {
+		t.Errorf("CoverTempDir 应被置空, got %q", book.CoverTempDir)
+	}
+}
+
+// 回归测试:找不到 kindlegen 时必须明确报错,而不是静默不产出 mobi。
+func TestConvertToMobiWithoutKindlegen(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	err := ConvertToMobi(testCtx, filepath.Join(t.TempDir(), "book.epub"), "zh", progress.Nop())
+	if err == nil {
+		t.Fatal("未安装 kindlegen 时应返回错误")
+	}
+	if !strings.Contains(err.Error(), "kindlegen") {
+		t.Errorf("错误信息应提到 kindlegen: %v", err)
+	}
+}
+
+// 回归测试:第三方 mobi 库读不到封面文件时直接 panic,
+// 必须被 recover 成 error。
+func TestAddMobiCoverMissingFileBecomesError(t *testing.T) {
+	// 用零值 writer,不碰真实文件;AddCover 一上来就读封面,
+	// 读不到就 panic("Can not load file ...")。
+	writer := &mobi.MobiWriter{}
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("封面缺失不应 panic: %v", r)
+		}
+	}()
+	if err := addMobiCover(writer, filepath.Join(t.TempDir(), "没有这张图.png")); err == nil {
+		t.Error("封面缺失时应返回错误")
+	}
+}

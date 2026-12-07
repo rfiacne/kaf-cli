@@ -1,6 +1,8 @@
 package utils
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"io"
 	"math/rand"
@@ -10,7 +12,17 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
+
+// orly 服务提供 O'Reilly 风格的封面模板编号(0-41)。
+const maxOrlyImageIdx = 41
+
+// maxCoverBytes 是封面响应的体积上限,防止异常响应占满内存。
+const maxCoverBytes = 20 << 20 // 20 MiB
+
+// coverClient 必须带超时:否则封面服务不可达时会一直卡住整个转换流程。
+var coverClient = &http.Client{Timeout: 30 * time.Second}
 
 var colors = []string{
 	"#61005e",
@@ -32,47 +44,82 @@ var colors = []string{
 	"#75a500",
 }
 
-func GenCover(title, author, color string, img int) (string, error) {
+// GenCover 调用 orly 在线服务生成封面图片。
+//
+// 返回的 dir 是本次专用临时目录,调用方用完后应整体删除(见 Book.CoverTempDir),
+// 避免临时封面在系统临时目录里无限堆积。
+// ctx 取消时请求立即中断。
+func GenCover(ctx context.Context, title, author, color string, imgIdx int) (coverPath, dir string, err error) {
 	query := url.Values{}
 	query.Add("title", title)
 	query.Add("author", author)
 	query.Add("g_loc", "BR")
 	query.Add("top_text", "kaf")
 	query.Add("g_text", "")
-	if img >= 0 && img <= 41 {
-		query.Add("img_id", fmt.Sprintf("%d", img))
+
+	if imgIdx >= 0 && imgIdx <= maxOrlyImageIdx {
+		query.Add("img_id", strconv.Itoa(imgIdx))
 	} else {
-		query.Add("img_id", fmt.Sprintf("%d", rand.Intn(41)))
+		query.Add("img_id", strconv.Itoa(rand.Intn(maxOrlyImageIdx+1)))
 	}
-	if strings.HasPrefix(color, "#") {
-		query.Add("color", strings.TrimLeft(color, "#"))
-	} else {
-		i := ParseInt(color)
-		if i == 0 {
-			i = rand.Intn(17)
-		}
-		color := colors[i]
-		query.Add("color", strings.TrimLeft(color, "#"))
-	}
+	query.Add("color", strings.TrimLeft(pickColor(color), "#"))
 
 	uri := fmt.Sprintf("https://orly.nanmu.me/api/generate?%s", query.Encode())
-	res, err := http.Get(uri)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, uri, http.NoBody)
 	if err != nil {
-		return "", err
+		return "", "", fmt.Errorf("构造封面请求失败: %w", err)
 	}
-	tempDir, err := os.MkdirTemp("", "kaf-cli")
-	bs, err := io.ReadAll(res.Body)
+	res, err := coverClient.Do(req)
 	if err != nil {
-		return "", err
+		return "", "", fmt.Errorf("请求封面服务失败: %w", err)
 	}
-	coverfile := filepath.Join(tempDir, fmt.Sprintf("%s.jpg", title))
-	err = os.WriteFile(coverfile, bs, 0666)
+	defer func() {
+		// 仅在已经有错误时附加关闭失败信息,避免把成功的结果报成失败。
+		if cerr := res.Body.Close(); cerr != nil && err != nil {
+			err = errors.Join(err, fmt.Errorf("关闭封面响应失败: %w", cerr))
+		}
+	}()
+
+	if res.StatusCode != http.StatusOK {
+		return "", "", fmt.Errorf("封面服务返回异常状态: %s", res.Status)
+	}
+	bs, err := io.ReadAll(io.LimitReader(res.Body, maxCoverBytes))
 	if err != nil {
-		return "", err
+		return "", "", fmt.Errorf("读取封面内容失败: %w", err)
 	}
-	return coverfile, nil
+	if len(bs) == 0 {
+		return "", "", errors.New("封面服务返回空内容")
+	}
+
+	dir, err = os.MkdirTemp("", "kaf-cli-cover")
+	if err != nil {
+		return "", "", fmt.Errorf("创建封面临时目录失败: %w", err)
+	}
+	coverPath = filepath.Join(dir, SanitizeFileName(title, "cover")+".jpg")
+	if err := os.WriteFile(coverPath, bs, 0o600); err != nil {
+		return "", dir, errors.Join(
+			fmt.Errorf("保存封面失败: %w", err),
+			// 保存失败后这个目录已经没有用处,清理失败也要一并报出来。
+			fmt.Errorf("清理封面临时目录失败: %w", os.RemoveAll(dir)),
+		)
+	}
+	return coverPath, dir, nil
 }
 
+// pickColor 把用户传入的颜色解析成 orly 需要的 hex 值(不带 #)。
+// 支持 hex 颜色代码和 colors 的序号;空值、非法值一律随机,不抛 panic。
+func pickColor(color string) string {
+	if strings.HasPrefix(color, "#") {
+		return color
+	}
+	i := ParseInt(color)
+	if i < 1 || i >= len(colors) {
+		i = rand.Intn(len(colors))
+	}
+	return colors[i]
+}
+
+// ParseInt 宽松地解析整数,无法解析时返回 0。
 func ParseInt(v string) int {
 	v = strings.ReplaceAll(v, ",", "")
 	i, err := strconv.ParseInt(v, 0, 32)

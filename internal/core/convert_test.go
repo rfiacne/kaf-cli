@@ -1,0 +1,171 @@
+package core
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/ystyle/kaf-cli/internal/model"
+)
+
+// testCtx 是各个测试用的背景 context,只用于满足签名,不验证取消。
+// 取消行为在 TestParseRespectsCancellation 等用例里单独测试。
+var testCtx = context.Background()
+
+func TestCheckNilBook(t *testing.T) {
+	if err := Check(testCtx, nil, "test"); err == nil {
+		t.Fatal("book 为 nil 时必须返回错误,不能 panic")
+	}
+}
+
+func TestCheckRejectsNonTxt(t *testing.T) {
+	err := Check(testCtx, &model.Book{Filename: "book.pdf"}, "test")
+	if !errors.Is(err, model.ErrNotTxtFile) {
+		t.Fatalf("期望 model.ErrNotTxtFile,实际: %v", err)
+	}
+	if !strings.Contains(err.Error(), "book.pdf") {
+		t.Errorf("错误信息应带上文件名,方便定位: %v", err)
+	}
+}
+
+func TestParseBookInfoFromFilename(t *testing.T) {
+	tests := []struct {
+		name       string
+		book       model.Book
+		wantName   string
+		wantAuthor string
+	}{
+		{
+			name:       "知轩藏书风格文件名同时提取书名和作者",
+			book:       model.Book{Filename: filepath.Join("dir", "《希灵帝国》（校对版全本）作者：远瞳.txt")},
+			wantName:   "希灵帝国",
+			wantAuthor: "远瞳",
+		},
+		{
+			name:       "默认作者会被文件名里的作者覆盖",
+			book:       model.Book{Filename: "《希灵帝国》作者：远瞳.txt", Author: "YSTYLE"},
+			wantName:   "希灵帝国",
+			wantAuthor: "远瞳",
+		},
+		{
+			name:       "普通文件名只取文件名做书名",
+			book:       model.Book{Filename: filepath.Join("dir", "我的书.txt")},
+			wantName:   "我的书",
+			wantAuthor: "",
+		},
+		{
+			name:       "用户显式指定的书名和作者不被覆盖",
+			book:       model.Book{Filename: "《希灵帝国》作者：远瞳.txt", Bookname: "自定义书名", Author: "自定义作者"},
+			wantName:   "自定义书名",
+			wantAuthor: "自定义作者",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			book := tt.book
+			parseBookInfoFromFilename(&book)
+			if book.Bookname != tt.wantName {
+				t.Errorf("书名 = %q, 期望 %q", book.Bookname, tt.wantName)
+			}
+			if book.Author != tt.wantAuthor {
+				t.Errorf("作者 = %q, 期望 %q", book.Author, tt.wantAuthor)
+			}
+		})
+	}
+}
+
+func TestCompileRegexRejectsInvalidPatterns(t *testing.T) {
+	tests := []struct {
+		name       string
+		book       model.Book
+		wantSubstr string
+	}{
+		{"章节正则非法", model.Book{Match: "("}, "章节匹配规则"},
+		{"卷正则非法", model.Book{VolumeMatch: "["}, "卷匹配规则"},
+		{"排除正则非法", model.Book{ExclusionPattern: ")"}, "排除规则"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			book := tt.book
+			err := compileRegex(&book)
+			if err == nil {
+				t.Fatal("非法正则必须返回错误,不能静默继续")
+			}
+			if !strings.Contains(err.Error(), tt.wantSubstr) {
+				t.Errorf("错误信息应指明是哪条规则, 实际: %v", err)
+			}
+			if !strings.Contains(err.Error(), "error parsing regexp") {
+				t.Errorf("应保留底层正则错误: %v", err)
+			}
+		})
+	}
+}
+
+func TestCompileRegexEmptyMatchUsesDefault(t *testing.T) {
+	book := model.Book{}
+	if err := compileRegex(&book); err != nil {
+		t.Fatalf("空 Match 应回落到默认规则: %v", err)
+	}
+	if book.Reg == nil {
+		t.Fatal("章节正则未编译")
+	}
+	if book.Match != model.DefaultMatchTips {
+		t.Errorf("Match = %q, 期望默认规则", book.Match)
+	}
+}
+
+func TestCompileRegexExclusionDisabled(t *testing.T) {
+	for _, pattern := range []string{"", "false"} {
+		book := model.Book{ExclusionPattern: pattern}
+		if err := compileRegex(&book); err != nil {
+			t.Fatalf("排除规则 %q 应视为禁用: %v", pattern, err)
+		}
+		if book.ExclusionReg != nil {
+			t.Errorf("排除规则 %q 应编译为 nil,实际非 nil", pattern)
+		}
+	}
+}
+
+func TestHandleCover(t *testing.T) {
+	t.Run("none 表示不使用封面", func(t *testing.T) {
+		book := model.Book{Cover: "none"}
+		if err := handleCover(testCtx, &book); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if book.Cover != "" {
+			t.Errorf("Cover = %q, 期望空字符串", book.Cover)
+		}
+	})
+
+	t.Run("不存在的本地封面降级为无封面而不是报错", func(t *testing.T) {
+		book := model.Book{Cover: filepath.Join(t.TempDir(), "nope.png")}
+		if err := handleCover(testCtx, &book); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if book.Cover != "" {
+			t.Errorf("Cover = %q, 期望空字符串", book.Cover)
+		}
+	})
+
+	t.Run("存在的本地封面原样保留且不产生临时目录", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "cover.png")
+		if err := os.WriteFile(path, []byte("fake"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		book := model.Book{Cover: path}
+		if err := handleCover(testCtx, &book); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if book.Cover != path {
+			t.Errorf("Cover = %q, 期望 %q", book.Cover, path)
+		}
+		if book.CoverTempDir != "" {
+			t.Errorf("用户自备封面不应产生临时目录: %q", book.CoverTempDir)
+		}
+	})
+}

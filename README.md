@@ -58,54 +58,71 @@ npx skills add ystyle/kaf-cli
 
 ### 命令行模式参数
 
+以下输出由 `kaf-cli -h` 直接生成,与当前代码保持一致:
+
 ```text
 Usage of kaf-cli:
-```shell
   -align string
-        标题对齐方式: left、center、righ。环境变量KAF_CLI_ALIGN可修改默认值 (default "center")
+    	标题对齐方式: left、center、right。环境变量KAF_CLI_ALIGN可修改默认值 (default "center")
   -author string
-        作者 (default "YSTYLE")
+    	作者 (default "YSTYLE")
   -bookname string
-        书名: 默认为txt文件名
+    	书名: 默认为txt文件名
   -bottom string
-        段落间距(单位可以为em、px) (default "1em")
+    	段落间距(单位可以为em、px) (default "1em")
   -cover string
-        封面图片可为: 本地图片, 和orly。 设置为orly时生成orly风格的封面, 需要连接网络。 (default "cover.png")
+    	封面图片可为: 本地图片, 和orly。 设置为orly时生成orly风格的封面, 需要连接网络。 (default "cover.png")
   -cover-orly-color string
-        orly封面的主题色, 可以为1-16和hex格式的颜色代码, 不填时随机
+    	orly封面的主题色, 可以为1-16和hex格式的颜色代码, 不填时随机
   -cover-orly-idx int
-        orly封面的动物, 可以为0-41, 不填时随机, 具体图案可以查看: https://orly.nanmu.me (default -1)
+    	orly封面的动物, 可以为0-41, 不填时随机, 具体图案可以查看: https://orly.nanmu.me (default -1)
+  -custom-css string
+    	自定义 CSS 内容, 原样追加到默认样式之后
   -custom-css-file string
-        自定义 CSS 文件路径，用于覆盖默认样式
+    	自定义 CSS 文件路径, 优先级高于 -custom-css
   -exclude string
-        排除无效章节/卷的正则表达式 (default "^第[0-9一二三四五六七八九十零〇百千两 ]+(部门|部队|部属|部分|部件|部落|部.*：$)")
+    	排除无效章节/卷的正则表达式 (default "^第[0-9一二三四五六七八九十零〇百千两 ]+(部门|部队|部属|部分|部件|部落|部.*：$)")
   -filename string
-        txt 文件名
+    	txt 文件名
   -font string
-        嵌入字体, 之后epub的正文都将使用该字体
+    	嵌入字体, 之后epub的正文都将使用该字体
   -format string
-        书籍格式: all、epub、mobi、azw3。环境变量KAF_CLI_FORMAT可修改默认值 (default "epub")
+    	书籍格式: all、epub、mobi、azw3。环境变量KAF_CLI_FORMAT可修改默认值 (default "all")
   -indent uint
-        段落缩进字数 (default 2)
+    	段落缩进字数 (default 2)
   -lang string
-        设置语言: en,de,fr,it,es,zh,ja,pt,ru,nl。环境变量KAF_CLI_LANG可修改默认值 (default "en")
+    	设置语言: en,de,fr,it,es,zh,ja,pt,ru,nl。环境变量KAF_CLI_LANG可修改默认值 (default "zh")
   -line-height string
-        行高(用于设置行间距, 默认为1.5rem)
+    	行高(用于设置行间距, 默认为1.5rem)
   -match string
-        匹配标题的正则表达式, 不写可以自动识别, 如果没生成章节就参考教程。例: -match 第.{1,8}章 表示第和章字之间可以有1-8个任意文字
+    	匹配标题的正则表达式, 不写可以自动识别, 如果没生成章节就参考教程。例: -match 第.{1,8}章 表示第和章字之间可以有1-8个任意文字
   -max uint
-        标题最大字数 (default 35)
+    	标题最大字数 (default 35)
   -out string
-        输出文件名，不需要包含格式后缀
+    	输出文件名，不需要包含格式后缀
   -separate-chapter-number
-        是否分离章节序号和标题样式（序号单独一行显示）
+    	是否分离章节序号和标题样式（序号单独一行显示）
   -tips
-        添加本软件教程 (default true)
+    	添加本软件教程 (default true)
+  -title-size string
+    	章节标题字号, 单位rem, 不填时默认1.8
   -unknow-title string
-        未知章节默认名称 (default "章节正文")
+    	未知章节默认名称 (default "章节正文")
   -volume-match string
-        卷匹配规则,设置为false可以禁用卷识别 (default "^第[0-9一二三四五六七八九十零〇百千两 ]+[卷部]")
+    	卷匹配规则,设置为false可以禁用卷识别 (default "^第[0-9一二三四五六七八九十零〇百千两 ]+[卷部]")
 ```
+
+环境变量开关(命令行、kaf-mcp、cgo 调用方都适用):
+
+| 变量 | 作用 |
+| --- | --- |
+| `KAF_CLI_ALIGN` | 标题对齐默认值 |
+| `KAF_CLI_LANG` | 语言默认值 |
+| `KAF_CLI_FORMAT` | 输出格式默认值 |
+| `KAF_DIR` | kaf-mcp 启动时切换到的工作目录 |
+| `LOGGER` | 设为 `true` 时 kaf-mcp 把日志写到 `~/kaf-mcp.log`,否则写 stderr |
+| `KAF_CLI_TELEMETRY` | 设为 `off`/`0`/`false`/`no` 关闭使用统计上报 |
+| `KAF_CLI_NO_TELEMETRY` | 通用不追踪开关,非空即关闭上报 |
 
 >PS: 在darwin(mac、osx)上`-tips`参数要设置为false的方法 `kaf-cli -filename 小说.txt -tips=0`
 
@@ -164,10 +181,13 @@ h3.title span.chapter-number {
 }
 ```
 
-2. 使用 `--custom-css-file` 参数：
+2. 使用 `-custom-css-file` 参数（也可以用 `-custom-css` 直接内联一段 CSS）：
 ```shell
-kaf-cli -filename 小说.txt --custom-css-file mystyle.css
+kaf-cli -filename 小说.txt -custom-css-file mystyle.css
+kaf-cli -filename 小说.txt -custom-css ".content { text-indent: 4em; }"
 ```
+
+>自定义 CSS 按原文拼接在默认样式之后，`%` 等字符不会被转义；优先级高于默认样式。
 
 #### 高级用法
 
@@ -210,6 +230,23 @@ d:/kaf-cli.exe -filename d:/ebbok.txt -match "Chapter .{1,8}"
    ![](assets/mcp-cherry-studio-config.png)
 - 3. 在ai对话里转换小说
    ![](assets/mcp-cherry-studio-use.png)
+
+### 数据上报与关闭
+
+kaf-cli 会发送一次匿名使用统计(GA4)：操作系统、CPU 架构、输出格式和版本号，
+用于判断还有多少人在用、需要优先适配哪个平台。
+不上传文件名、书名、作者和任何正文内容；负责保存一个随机生成的匿名标识，
+存在用户配置目录下的 `kaf-cli/config`。
+
+发布构建如果没有注入上报凭据，则完全不会发起任何网络请求。
+
+不想上报可以任选一种方式关闭（命令行、kaf-mcp、cgo 调用方都适用）：
+
+```shell
+# 任一即可
+export KAF_CLI_TELEMETRY=off
+export KAF_CLI_NO_TELEMETRY=1
+```
 
 ### 在任意位置执行命令
 - windows

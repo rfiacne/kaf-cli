@@ -77,11 +77,13 @@ kaf-mcp 是 kaf-cli 的 MCP (Model Context Protocol) 服务器版本，可以集
 | `cover-orly-color` | string | 否 | O'Rly 封面主题色，1-16 编号或 hex 颜色代码（如 `#ff6600`），不填随机 |
 | `cover-orly-idx` | number | 否 | O'Rly 封面动物图案编号 0-41，不填随机 |
 | `font` | string | 否 | 嵌入字体文件路径，嵌入后 epub 正文使用该字体 |
-| `custom-css-file` | string | 否 | 自定义 CSS 文件路径，覆盖默认样式。可用选择器：`h2.volume`、`h3.title`、`.content`、`body` |
+| `custom-css` | string | 否 | 自定义 CSS 内容，原样追加到默认样式之后 |
+| `custom-css-file` | string | 否 | 自定义 CSS 文件路径，优先级高于 `custom-css`。可用选择器：`h2.volume`、`h3.title`、`.content`、`body` |
 | `lang` | string | 否 | 书籍语言：en,de,fr,it,es,zh,ja,pt,ru,nl。默认 zh |
 | `indent` | number | 否 | 段落缩进字数，默认 2 |
 | `align` | string | 否 | 标题对齐：left、center、right。默认 center |
 | `line-height` | string | 否 | 行高/行间距，如 `1.5rem`、`2`。默认 1.5rem |
+| `title-size` | string | 否 | 章节标题字号，单位 rem，如 `1.5`、`2`。默认 1.8 |
 | `bottom` | string | 否 | 段落间距，单位可为 em、px。默认 1em |
 | `max` | number | 否 | 标题最大字数，超过的会被忽略。默认 35 |
 | `out` | string | 否 | 输出文件名（不含后缀），默认为书名 |

@@ -10,6 +10,8 @@ const (
 	htmlPEnd   = "</p>"
 )
 
+// AddPart 把一行正文包成段落。
+// 以 == 、** 、-- 、// 结尾的行视为分隔线,直接写入正文不包段落。
 func AddPart(buff *bytes.Buffer, content string) {
 	if strings.HasSuffix(content, "==") ||
 		strings.HasSuffix(content, "**") ||

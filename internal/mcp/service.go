@@ -1,3 +1,4 @@
+// Package mcp 把 kaf-cli 的转换能力暴露成一个 stdio 型 mcp 服务。
 package mcp
 
 import (
@@ -5,12 +6,16 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"sync"
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
+
 	"github.com/ystyle/kaf-cli/internal/converter"
 	"github.com/ystyle/kaf-cli/internal/core"
 	"github.com/ystyle/kaf-cli/internal/model"
+	"github.com/ystyle/kaf-cli/internal/progress"
+	"github.com/ystyle/kaf-cli/internal/utils"
 	"github.com/ystyle/kaf-cli/pkg/analytics"
 )
 
@@ -19,10 +24,18 @@ var (
 	measurement string
 )
 
+// ConverterService 把文本转电子书的能力包装成 mcp 工具。
 type ConverterService struct {
 	version string
+
+	// convertMu 串行化整条转换链路。本服务启动时可能 os.Chdir 到一个共享
+	// 工作目录,而产物文件名又默认取自书名,并发转换会互相覆盖输出文件,
+	// 因此在按请求隔离输出目录之前必须串行执行。
+	convertMu sync.Mutex
 }
 
+// RegisterTools 把 kaf_convert 和 repo-url 两个工具注册到 srv。
+// version 仅用于日志和上报。
 func (s *ConverterService) RegisterTools(srv *server.MCPServer, version string) {
 	s.version = version
 	tool := mcp.NewTool("kaf_convert",
@@ -57,8 +70,11 @@ func (s *ConverterService) RegisterTools(srv *server.MCPServer, version string) 
 		mcp.WithString("font",
 			mcp.Description("嵌入字体文件路径, 嵌入后epub正文将使用该字体"),
 		),
+		mcp.WithString("custom-css",
+			mcp.Description("自定义CSS内容,原样追加到默认样式之后"),
+		),
 		mcp.WithString("custom-css-file",
-			mcp.Description("自定义CSS文件路径, 覆盖默认样式。可用选择器: h2.volume(卷名), h3.title(章节标题), .content(正文), body(整体)"),
+			mcp.Description("自定义CSS文件路径,优先级高于 custom-css。可用选择器: h2.volume(卷名), h3.title(章节标题), .content(正文), body(整体)"),
 		),
 		mcp.WithString("lang",
 			mcp.Description("书籍语言: en,de,fr,it,es,zh,ja,pt,ru,nl。默认zh"),
@@ -73,6 +89,9 @@ func (s *ConverterService) RegisterTools(srv *server.MCPServer, version string) 
 		),
 		mcp.WithString("line-height",
 			mcp.Description("行高/行间距, 如: 1.5rem、2。默认1.5rem"),
+		),
+		mcp.WithString("title-size",
+			mcp.Description("章节标题字号,单位rem,如 1.5、2。不填默认1.8"),
 		),
 		mcp.WithString("bottom",
 			mcp.Description("段落间距, 单位可为em、px。默认1em"),
@@ -111,7 +130,13 @@ func (s *ConverterService) RegisterTools(srv *server.MCPServer, version string) 
 			return nil, err
 		}
 
-		book, _ := model.NewBookSimple(filename)
+		book, err := model.NewBookSimple(filename)
+		if err != nil {
+			logger.Error("init book failed", "error", err, "filename", filename)
+			return nil, err
+		}
+		// mcp 走 stdio,stdout 承载 JSON-RPC 帧,转换进度必须丢弃。
+		book.Printer = progress.Nop()
 
 		if v, _ := req.Params.Arguments["author"].(string); v != "" {
 			book.Author = v
@@ -139,6 +164,9 @@ func (s *ConverterService) RegisterTools(srv *server.MCPServer, version string) 
 		if v, _ := req.Params.Arguments["font"].(string); v != "" {
 			book.Font = v
 		}
+		if v, _ := req.Params.Arguments["custom-css"].(string); v != "" {
+			book.CustomCSS = v
+		}
 		if v, _ := req.Params.Arguments["custom-css-file"].(string); v != "" {
 			book.CustomCSSFile = v
 		}
@@ -153,6 +181,9 @@ func (s *ConverterService) RegisterTools(srv *server.MCPServer, version string) 
 		}
 		if v, _ := req.Params.Arguments["line-height"].(string); v != "" {
 			book.LineHeight = v
+		}
+		if v, _ := req.Params.Arguments["title-size"].(string); v != "" {
+			book.TitleSize = v
 		}
 		if v, _ := req.Params.Arguments["bottom"].(string); v != "" {
 			book.Bottom = v
@@ -179,14 +210,22 @@ func (s *ConverterService) RegisterTools(srv *server.MCPServer, version string) 
 			book.Tips = v
 		}
 
+		// 排队期间客户端可能已经取消请求,拿到锁后先确认还有必要干活。
+		s.convertMu.Lock()
+		defer s.convertMu.Unlock()
+		if err = ctx.Err(); err != nil {
+			logger.Error("request canceled before start", "error", err, "filename", filename)
+			return nil, err
+		}
+
 		logger.Info("check start")
-		if err := core.Check(book, s.version); err != nil {
+		if err = core.Check(ctx, book, s.version); err != nil {
 			logger.Error("check failed", "error", err, "filename", filename)
 			return nil, err
 		}
 
 		logger.Info("parse start")
-		if err := core.Parse(book); err != nil {
+		if err = core.Parse(ctx, book); err != nil {
 			logger.Error("parse failed", "error", err, "filename", filename)
 			return nil, err
 		}
@@ -195,19 +234,22 @@ func (s *ConverterService) RegisterTools(srv *server.MCPServer, version string) 
 			Book: book,
 		}
 		logger.Info("convert start")
-		if err := conv.Convert(); err != nil {
+		if err = conv.Convert(ctx); err != nil {
 			logger.Error("convert failed", "error", err, "filename", filename)
 			return nil, err
 		}
-		analytics.Analytics(s.version, secret, measurement, book.Format)
-
-		bookfile := fmt.Sprintf("%s.%s", book.Out, book.Format)
-		if book.Format == "all" {
-			bookfile = fmt.Sprintf("%s.epub", book.Out)
+		if err = analytics.Analytics(ctx, s.version, secret, measurement, book.Format); err != nil {
+			logger.Debug("analytics failed", "error", err)
 		}
-		bookfile, _ = filepath.Abs(bookfile)
+
+		bookfile, err := outputPath(book)
+		if err != nil {
+			logger.Error("locate output file failed", "error", err, "out", book.Out)
+			return nil, err
+		}
+		logger.Info("convert done", "file", bookfile)
 		return mcp.NewToolResultResource(book.Bookname, mcp.BlobResourceContents{
-			URI: fmt.Sprintf("%s", bookfile),
+			URI: bookfile,
 		}), nil
 
 	})
@@ -215,7 +257,27 @@ func (s *ConverterService) RegisterTools(srv *server.MCPServer, version string) 
 	websitetool := mcp.NewTool("repo-url",
 		mcp.WithDescription("获取kaf-cli的代码仓库地址"),
 	)
-	srv.AddTool(websitetool, func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	srv.AddTool(websitetool, func(_ context.Context, _ mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		return mcp.NewToolResultText("https://github.com/ystyle/kaf-cli"), nil
 	})
+}
+
+// outputPath 返回本次转换主产物的绝对路径。
+// 按 epub > azw3 > mobi 的顺序取第一个确实生成了的文件。
+func outputPath(book *model.Book) (string, error) {
+	for _, name := range []string{book.Out + ".epub", book.Out + ".azw3", book.Out + ".mobi"} {
+		exists, err := utils.IsExists(name)
+		if err != nil {
+			return "", fmt.Errorf("检查输出文件失败: %w", err)
+		}
+		if !exists {
+			continue
+		}
+		abs, err := filepath.Abs(name)
+		if err != nil {
+			return "", fmt.Errorf("计算输出文件绝对路径失败: %w", err)
+		}
+		return abs, nil
+	}
+	return "", fmt.Errorf("转换没有产出任何文件(%s)", book.Out)
 }

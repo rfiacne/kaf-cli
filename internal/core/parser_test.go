@@ -1,0 +1,258 @@
+package core
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"golang.org/x/text/encoding/simplifiedchinese"
+
+	"github.com/ystyle/kaf-cli/internal/model"
+)
+
+// writeBook 写一个临时 txt 并返回一本可以直接解析的书。
+// 不设置 Printer,解析过程保持静默。
+func writeBook(t *testing.T, content []byte) *model.Book {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "book.txt")
+	if err := os.WriteFile(path, content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return &model.Book{
+		Filename:         path,
+		Max:              35,
+		UnknowTitle:      "正文",
+		VolumeMatch:      model.VolumeMatch,
+		ExclusionPattern: model.DefaultExclusion,
+	}
+}
+
+func parseContent(t *testing.T, content string) []model.Section {
+	t.Helper()
+	book := writeBook(t, []byte(content))
+	if err := Check(testCtx, book, "test"); err != nil {
+		t.Fatalf("Check 失败: %v", err)
+	}
+	if err := Parse(testCtx, book); err != nil {
+		t.Fatalf("Parse 失败: %v", err)
+	}
+	return book.SectionList
+}
+
+func TestParseChapters(t *testing.T) {
+	sections := parseContent(t, "第一章 起\n正文A\n第二章 走\n正文B\n")
+	if len(sections) != 2 {
+		t.Fatalf("章节数 = %d, 期望 2: %+v", len(sections), titles(sections))
+	}
+	if sections[0].Title != "第一章 起" || sections[1].Title != "第二章 走" {
+		t.Errorf("章节标题 = %v", titles(sections))
+	}
+	if !strings.Contains(sections[0].Content, "正文A") {
+		t.Errorf("第一章内容缺少正文: %q", sections[0].Content)
+	}
+	if strings.Contains(sections[0].Content, "正文B") {
+		t.Errorf("第一章串入了第二章内容: %q", sections[0].Content)
+	}
+}
+
+func TestParseVolumesGroupChapters(t *testing.T) {
+	sections := parseContent(t, strings.Join([]string{
+		"第一卷 起点", "第一章 a", "内容1",
+		"第二卷 终点", "第二章 b", "内容2",
+	}, "\n"))
+
+	if len(sections) != 2 {
+		t.Fatalf("卷数 = %d, 期望 2: %+v", len(sections), titles(sections))
+	}
+	if sections[0].Title != "第一卷 起点" || sections[1].Title != "第二卷 终点" {
+		t.Fatalf("卷标题 = %v", titles(sections))
+	}
+	for i, volume := range sections {
+		if len(volume.Sections) != 1 {
+			t.Fatalf("第%d卷子章节数 = %d, 期望 1", i+1, len(volume.Sections))
+		}
+	}
+	if got := sections[0].Sections[0].Title; got != "第一章 a" {
+		t.Errorf("第一卷子章节 = %q, 期望 第一章 a", got)
+	}
+	if total := model.SectionCount(sections); total != 4 {
+		t.Errorf("SectionCount = %d, 期望 4", total)
+	}
+}
+
+func TestParseVolumeMatchFalseDisablesGrouping(t *testing.T) {
+	book := writeBook(t, []byte("第一卷 起点\n第一章 a\n内容\n"))
+	book.VolumeMatch = "false"
+	if err := Check(testCtx, book, "test"); err != nil {
+		t.Fatalf("Check 失败: %v", err)
+	}
+	if err := Parse(testCtx, book); err != nil {
+		t.Fatalf("Parse 失败: %v", err)
+	}
+	if len(book.SectionList) != 2 {
+		t.Errorf("禁用卷识别后应为扁平章节, 实际 %d 个: %+v", len(book.SectionList), titles(book.SectionList))
+	}
+}
+
+func TestParseWithoutChapterMarkerUsesUnknowTitle(t *testing.T) {
+	sections := parseContent(t, "这里没有任何章节标题\n只有一段正文\n")
+	if len(sections) != 1 {
+		t.Fatalf("章节数 = %d, 期望 1", len(sections))
+	}
+	if sections[0].Title != "正文" {
+		t.Errorf("标题 = %q, 期望使用 UnknowTitle(正文)", sections[0].Title)
+	}
+}
+
+func TestParseEmptyFileProducesNoSection(t *testing.T) {
+	if sections := parseContent(t, ""); len(sections) != 0 {
+		t.Fatalf("空文件不应产生章节, 实际: %+v", titles(sections))
+	}
+}
+
+func TestParseStripsUtf8BOM(t *testing.T) {
+	// 带 BOM 时第一行仍然要能识别成章节标题。
+	sections := parseContent(t, "\ufeff第一章 起\n正文A\n第二章 走\n正文B\n")
+	if len(sections) != 2 {
+		t.Fatalf("章节数 = %d, 期望 2: %+v", len(sections), titles(sections))
+	}
+	if sections[0].Title != "第一章 起" {
+		t.Errorf("首章标题 = %q, BOM 未被剥掉", sections[0].Title)
+	}
+}
+
+func TestParseGB18030(t *testing.T) {
+	src := "第一章 起\n正文A\n第二章 走\n正文B\n"
+	encoded, err := simplifiedchinese.GB18030.NewEncoder().Bytes([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	book := writeBook(t, encoded)
+	if err := Check(testCtx, book, "test"); err != nil {
+		t.Fatalf("Check 失败: %v", err)
+	}
+	if err := Parse(testCtx, book); err != nil {
+		t.Fatalf("Parse 失败: %v", err)
+	}
+	if len(book.SectionList) != 2 {
+		t.Fatalf("章节数 = %d, 期望 2: %+v", len(book.SectionList), titles(book.SectionList))
+	}
+	if !strings.Contains(book.SectionList[0].Content, "正文A") {
+		t.Errorf("GB18030 正文解码有误: %q", book.SectionList[0].Content)
+	}
+}
+
+func TestParseExclusionPatternKeepsLineAsContent(t *testing.T) {
+	sections := parseContent(t, "第一章 起\n正文\n第三部门 说明\n收尾\n")
+	if len(sections) != 1 {
+		t.Fatalf("章节数 = %d, 期望 1: %+v", len(sections), titles(sections))
+	}
+	if !strings.Contains(sections[0].Content, "第三部门 说明") {
+		t.Errorf("被排除的行应留在正文里: %q", sections[0].Content)
+	}
+}
+
+func TestParseTitleLongerThanMaxIsContent(t *testing.T) {
+	long := strings.Repeat("长", 40)
+	sections := parseContent(t, long+"\n正文\n")
+	if len(sections) != 1 {
+		t.Fatalf("章节数 = %d, 期望 1", len(sections))
+	}
+	if sections[0].Title != "正文" {
+		t.Errorf("超长行不应被当标题: %q", sections[0].Title)
+	}
+}
+
+func TestParseMissingFileReturnsErrorNotPanic(t *testing.T) {
+	book := &model.Book{
+		Filename:    filepath.Join(t.TempDir(), "没有这个文件.txt"),
+		Max:         35,
+		UnknowTitle: "正文",
+		VolumeMatch: model.VolumeMatch,
+		Match:       model.DefaultMatchTips,
+	}
+	if err := Parse(testCtx, book); err == nil {
+		t.Fatal("文件不存在时必须返回错误")
+	} else if !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("应保留底层错误便于 errors.Is: %v", err)
+	}
+}
+
+func TestParseNilBook(t *testing.T) {
+	if err := Parse(testCtx, nil); err == nil {
+		t.Fatal("book 为 nil 时必须返回错误,不能 panic")
+	}
+}
+
+// 已取消的 context 必须让解析在检查点退出,而不是一直跑到结束。
+func TestParseRespectsCancellation(t *testing.T) {
+	var sb strings.Builder
+	for i := 1; i <= 600; i++ {
+		fmt.Fprintf(&sb, "第%d章 章节\n正文%d\n", i, i)
+	}
+	book := writeBook(t, []byte(sb.String()))
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	err := Parse(ctx, book)
+	if err == nil {
+		t.Fatal("context 已取消时必须返回错误")
+	}
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("错误应能被 errors.Is(err, context.Canceled) 识别: %v", err)
+	}
+	if len(book.SectionList) != 0 {
+		t.Errorf("取消后不应留下部分结果: %d 个章节", len(book.SectionList))
+	}
+}
+
+func TestParseTipsAddsTutorialAtBothEnds(t *testing.T) {
+	book := writeBook(t, []byte("第一章 起\n正文\n"))
+	book.Tips = true
+	if err := Check(testCtx, book, "test"); err != nil {
+		t.Fatalf("Check 失败: %v", err)
+	}
+	if err := Parse(testCtx, book); err != nil {
+		t.Fatalf("Parse 失败: %v", err)
+	}
+	if len(book.SectionList) != 3 {
+		t.Fatalf("章节数 = %d, 期望 3(教程 + 正文 + 教程)", len(book.SectionList))
+	}
+	if book.SectionList[0].Title != "制作说明" || book.SectionList[2].Title != "制作说明" {
+		t.Errorf("教程章节位置不对: %+v", titles(book.SectionList))
+	}
+}
+
+func TestSanitizeHTMLTags(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{"无标签原样返回", "普通正文", "普通正文"},
+		{"白名单标签保留", `前<b>粗</b>后`, `前<b>粗</b>后`},
+		{"白名单自闭合写法保留", `<br/>换行`, `<br/>换行`},
+		{"非白名单标签转义", `<script>alert(1)</script>`, "&lt;script&gt;alert(1)&lt;/script&gt;"},
+		{"裸尖括号转义", "a < b > c", "a &lt; b &gt; c"},
+		{"混合场景", `<b>粗</b><script>x</script>`, `<b>粗</b>&lt;script&gt;x&lt;/script&gt;`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := sanitizeHTMLTags(tt.input); got != tt.want {
+				t.Errorf("sanitizeHTMLTags(%q) = %q, 期望 %q", tt.input, got, tt.want)
+			}
+		})
+	}
+}
+
+func titles(sections []model.Section) []string {
+	list := make([]string, 0, len(sections))
+	for _, s := range sections {
+		list = append(list, s.Title)
+	}
+	return list
+}

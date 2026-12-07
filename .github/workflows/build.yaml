@@ -11,14 +11,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
 
-      - name: Set up Go 1.x
-        uses: actions/setup-go@v2
-        with:
-          go-version: ^1.21
-        id: go
-
       - name: Check out code into the Go module directory
-        uses: actions/checkout@v2
+        uses: actions/checkout@v4
+
+      # 版本以 go.mod 为准;checkout 必须在前面,否则读不到 go.mod
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+        id: go
 
       - name: Get dependencies
         run: |
@@ -30,34 +32,45 @@ jobs:
       - name: Build
         run: |
           version=${GITHUB_REF_NAME}
-          flag="-s -w -X main.secret=${{ secrets.API_SECRET }} -X main.measurement=${{ secrets.MEASUREMENT }} -X main.version=$version"
+          # 版本号现在统一放在根包的 Version 变量里(命令行和 mcp 共用)。
+          # secret/measurement 属于各自 main 包的变量:kaf-cli 在 cmd/cli,
+          # kaf-mcp 在 internal/mcp,两边注入路径不同。
+          common="-s -w -X github.com/ystyle/kaf-cli.Version=$version"
+          secret="-X main.secret=${{ secrets.API_SECRET }} -X main.measurement=${{ secrets.MEASUREMENT }}"
+          mcp_secret="-X github.com/ystyle/kaf-cli/internal/mcp.secret=${{ secrets.API_SECRET }} -X github.com/ystyle/kaf-cli/internal/mcp.measurement=${{ secrets.MEASUREMENT }}"
+          flag_cli="$common $secret"
+          flag_mcp="$common $mcp_secret"
+          # -trimpath 让产物不构建机路径
+          export GOFLAGS=-trimpath
+
           mkdir -p /home/runner/go_bin
           export GOBIN=/home/runner/go_bin
           go get github.com/akavel/rsrc
           go install github.com/akavel/rsrc
-          go mod tidy
+          # go.sum 必须和 go.mod 同步;不同步直接失败,而不是顺手改文件
+          go mod tidy -diff
 
           # Build kaf-cli
-          GOOS=linux   GOARCH=amd64   go build -ldflags "$flag" -o build/linux-amd64/kaf-cli       cmd/cli/main.go
-          GOOS=linux   GOARCH=arm64   go build -ldflags "$flag" -o build/linux-arm64/kaf-cli       cmd/cli/main.go
-          GOOS=linux   GOARCH=loong64 go build -ldflags "$flag" -o build/linux-loong64/kaf-cli     cmd/cli/main.go
-          GOOS=darwin  GOARCH=amd64   go build -ldflags "$flag" -o build/darwin-amd64/kaf-cli      cmd/cli/main.go
-          GOOS=darwin  GOARCH=arm64   go build -ldflags "$flag" -o build/darwin-arm64/kaf-cli      cmd/cli/main.go
-          GOOS=wasip1  GOARCH=wasm    go build -ldflags "$flag" -o build/wasm-wasip1/kaf-cli.wasm  cmd/cli/main.go
+          GOOS=linux   GOARCH=amd64   go build -ldflags "$flag_cli" -o build/linux-amd64/kaf-cli       cmd/cli/main.go
+          GOOS=linux   GOARCH=arm64   go build -ldflags "$flag_cli" -o build/linux-arm64/kaf-cli       cmd/cli/main.go
+          GOOS=linux   GOARCH=loong64 go build -ldflags "$flag_cli" -o build/linux-loong64/kaf-cli     cmd/cli/main.go
+          GOOS=darwin  GOARCH=amd64   go build -ldflags "$flag_cli" -o build/darwin-amd64/kaf-cli      cmd/cli/main.go
+          GOOS=darwin  GOARCH=arm64   go build -ldflags "$flag_cli" -o build/darwin-arm64/kaf-cli      cmd/cli/main.go
+          GOOS=wasip1  GOARCH=wasm    go build -ldflags "$flag_cli" -o build/wasm-wasip1/kaf-cli.wasm  cmd/cli/main.go
           ${GOBIN}/rsrc -arch amd64 -manifest kaf-cli.exe.manifest -ico ./assets/kaf.ico -o kaf-cli.syso
-          GOOS=windows GOARCH=386     go build -ldflags "$flag" -o build/windows-386/kaf-cli.exe   cmd/cli/main.go
-          GOOS=windows GOARCH=amd64   go build -ldflags "$flag" -o build/windows-amd64/kaf-cli.exe cmd/cli/main.go
+          GOOS=windows GOARCH=386     go build -ldflags "$flag_cli" -o build/windows-386/kaf-cli.exe   cmd/cli/main.go
+          GOOS=windows GOARCH=amd64   go build -ldflags "$flag_cli" -o build/windows-amd64/kaf-cli.exe cmd/cli/main.go
 
           # Build kaf-mcp
-          GOOS=linux   GOARCH=amd64   go build -ldflags "$flag" -o build/linux-amd64/kaf-mcp       cmd/mcp/main.go
-          GOOS=linux   GOARCH=arm64   go build -ldflags "$flag" -o build/linux-arm64/kaf-mcp       cmd/mcp/main.go
-          GOOS=linux   GOARCH=loong64 go build -ldflags "$flag" -o build/linux-loong64/kaf-mcp     cmd/mcp/main.go
-          GOOS=darwin  GOARCH=amd64   go build -ldflags "$flag" -o build/darwin-amd64/kaf-mcp      cmd/mcp/main.go
-          GOOS=darwin  GOARCH=arm64   go build -ldflags "$flag" -o build/darwin-arm64/kaf-mcp      cmd/mcp/main.go
-          GOOS=wasip1  GOARCH=wasm    go build -ldflags "$flag" -o build/wasm-wasip1/kaf-mcp.wasm  cmd/mcp/main.go
+          GOOS=linux   GOARCH=amd64   go build -ldflags "$flag_mcp" -o build/linux-amd64/kaf-mcp       cmd/mcp/main.go
+          GOOS=linux   GOARCH=arm64   go build -ldflags "$flag_mcp" -o build/linux-arm64/kaf-mcp       cmd/mcp/main.go
+          GOOS=linux   GOARCH=loong64 go build -ldflags "$flag_mcp" -o build/linux-loong64/kaf-mcp     cmd/mcp/main.go
+          GOOS=darwin  GOARCH=amd64   go build -ldflags "$flag_mcp" -o build/darwin-amd64/kaf-mcp      cmd/mcp/main.go
+          GOOS=darwin  GOARCH=arm64   go build -ldflags "$flag_mcp" -o build/darwin-arm64/kaf-mcp      cmd/mcp/main.go
+          GOOS=wasip1  GOARCH=wasm    go build -ldflags "$flag_mcp" -o build/wasm-wasip1/kaf-mcp.wasm  cmd/mcp/main.go
           ${GOBIN}/rsrc -arch amd64 -manifest kaf-cli.exe.manifest -ico ./assets/kaf.ico -o kaf-mcp.syso
-          GOOS=windows GOARCH=386     go build -ldflags "$flag" -o build/windows-386/kaf-mcp.exe   cmd/mcp/main.go
-          GOOS=windows GOARCH=amd64   go build -ldflags "$flag" -o build/windows-amd64/kaf-mcp.exe cmd/mcp/main.go
+          GOOS=windows GOARCH=386     go build -ldflags "$flag_mcp" -o build/windows-386/kaf-mcp.exe   cmd/mcp/main.go
+          GOOS=windows GOARCH=amd64   go build -ldflags "$flag_mcp" -o build/windows-amd64/kaf-mcp.exe cmd/mcp/main.go
 
       - name: Package
         run: |

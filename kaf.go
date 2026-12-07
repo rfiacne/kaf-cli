@@ -1,55 +1,79 @@
+// Package kafcli 把 txt 小说文本转换成 epub/azw3/mobi 电子书。
+//
+// 完整流程用 Convert;需要自定义中间步骤时按 Check → Parse → Build 依次调用。
+// 进度输出通过 Book.Printer 注入(见 internal/progress),未设置时保持静默 ——
+// 本库不会自己往 stdout 写内容。
+//
+// 所有入口都接收 context.Context:解析大书、拉取在线封面、调用 kindlegen
+// 都可能耗时较久,取消 ctx 即可在下一个检查点安全退出。
+// 注意:接收 ctx 是本版本对库调用方的签名变更,原来无 ctx 的调用需要传入 context。
 package kafcli
 
 import (
+	"context"
+
 	"github.com/ystyle/kaf-cli/internal/converter"
 	"github.com/ystyle/kaf-cli/internal/core"
 	"github.com/ystyle/kaf-cli/internal/model"
 )
 
+// Version 是本工具的版本号,发布构建时通过
+// -ldflags "-X github.com/ystyle/kaf-cli.Version=v1.2.3" 注入。
+var Version = "dev"
+
+// ErrNotTxtFile 表示输入不是 .txt 文件。
+// 内部包外部无法导入,这里转出来供调用方用 errors.Is 判断。
+var ErrNotTxtFile = model.ErrNotTxtFile
+
+// Book 是一本待转换的书。
 type Book = model.Book
+
+// Section 是一个章节或卷。
 type Section = model.Section
 
+// NewSimpleBook 用文件名构造一本使用默认配置的书。
 var NewSimpleBook = model.NewBookSimple
 
-// SetDefault fills default values for a book configuration.
+// SetDefault 为未设置的字段填入默认值。
 func SetDefault(book *Book) {
 	model.SetDefault(book)
 }
 
-// Check validates a book, parses metadata from filename, and compiles regex patterns.
-func Check(book *Book, version string) error {
-	return core.Check(book, version)
+// Check 校验配置、从文件名提取书名作者、处理封面并编译正则。
+// 在线封面是一次网络请求,受 ctx 控制。
+func Check(ctx context.Context, book *Book, version string) error {
+	return core.Check(ctx, book, version)
 }
 
-// Parse reads the txt file, detects encoding, and splits content into sections.
-func Parse(book *Book) error {
-	return core.Parse(book)
+// Parse 读取 txt 文件、识别编码并切分章节,结果写入 book.SectionList。
+func Parse(ctx context.Context, book *Book) error {
+	return core.Parse(ctx, book)
 }
 
-// Build generates epub/azw3/mobi output files from an already-parsed book.
-// The caller must have called Check and Parse (or filled SectionList manually) before calling Build.
-func Build(book *Book) error {
+// Build 根据已解析的内容生成 epub/azw3/mobi 文件。
+// 调用前必须已经调用 Check 和 Parse(或自行填充 SectionList)。
+func Build(ctx context.Context, book *Book) error {
 	conv := converter.Dispatcher{Book: book}
-	return conv.Convert()
+	return conv.Convert(ctx)
 }
 
-// Convert runs the full pipeline: Check → Parse → Build.
-func Convert(book *Book) error {
-	if err := core.Check(book, "v1.0.0"); err != nil {
+// Convert 走完 Check → Parse → Build 全流程。
+func Convert(ctx context.Context, book *Book) error {
+	if err := core.Check(ctx, book, Version); err != nil {
 		return err
 	}
-	if err := core.Parse(book); err != nil {
+	if err := core.Parse(ctx, book); err != nil {
 		return err
 	}
-	return Build(book)
+	return Build(ctx, book)
 }
 
-// Preview is like Convert but only returns the parsed section list without generating output files.
-func Preview(book *Book) ([]Section, error) {
-	if err := core.Check(book, "v1.0.0"); err != nil {
+// Preview 走完 Check → Parse 并返回章节列表,不生成任何文件。
+func Preview(ctx context.Context, book *Book) ([]Section, error) {
+	if err := core.Check(ctx, book, Version); err != nil {
 		return nil, err
 	}
-	if err := core.Parse(book); err != nil {
+	if err := core.Parse(ctx, book); err != nil {
 		return nil, err
 	}
 	return book.SectionList, nil

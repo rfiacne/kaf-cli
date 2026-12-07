@@ -1,29 +1,97 @@
+// Package analytics 提供可选的使用统计上报(GA4 Measurement Protocol)。
+//
+// 上报是尽力而为的:任何失败都不影响转换,调用方把返回的 error 当成
+// 提示信息即可。上报请求带超时,不会拖慢转换。
+//
+// 关闭方式(任一即可,对命令行、mcp 和 cgo 调用方都生效):
+//
+//	KAF_CLI_TELEMETRY=off      显式关闭
+//	KAF_CLI_NO_TELEMETRY=1     通用不追踪开关
 package analytics
 
 import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"math/rand"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
-
-	analytics "github.com/ystyle/google-analytics"
-	"github.com/ystyle/kaf-cli/internal/utils"
 )
 
-func Analytics(version, secret, measurement, format string) {
-	if secret == "" || measurement == "" {
-		return
+const (
+	collectURL = "https://www.google-analytics.com/mp/collect"
+	eventName  = "kaf_cli"
+
+	// requestTimeout 必须设小:埋点上报不能拖慢转换流程。
+	requestTimeout = 3 * time.Second
+	// maxResponseBytes 只用于排空响应体,不需要读完整。
+	maxResponseBytes = 4 << 10
+
+	envTelemetry   = "KAF_CLI_TELEMETRY"
+	envNoTelemetry = "KAF_CLI_NO_TELEMETRY"
+)
+
+// httpClient 带超时,避免网络异常时长时间阻塞。
+var httpClient = &http.Client{Timeout: requestTimeout}
+
+// payload 是 GA4 Measurement Protocol 的请求体。
+type payload struct {
+	ClientID        string         `json:"client_id"`
+	UserID          string         `json:"user_id,omitempty"`
+	TimestampMicros int64          `json:"timestamp_micros,omitempty"`
+	Events          []payloadEvent `json:"events"`
+}
+
+type payloadEvent struct {
+	Name   string         `json:"name"`
+	Params map[string]any `json:"params"`
+}
+
+// Enabled 报告当前是否允许上报。
+func Enabled() bool {
+	if falsy(os.Getenv(envTelemetry)) {
+		return false
 	}
-	t := time.Now().Unix()
-	analytics.SetKeys(secret, measurement) // // required
-	payload := analytics.Payload{
-		ClientID: fmt.Sprintf("%d.%d", rand.Int31(), t), // required
-		UserID:   getClientID(),
-		Events: []analytics.Event{
+	if v := os.Getenv(envNoTelemetry); v != "" && !falsy(v) {
+		return false
+	}
+	return true
+}
+
+// falsy 报告取值是否表示"关闭"。空值不算显式设置。
+func falsy(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "0", "false", "no", "off":
+		return true
+	default:
+		return false
+	}
+}
+
+// Analytics 发送一次使用统计。secret 或 measurement 为空表示未启用上报,
+// 此时直接返回 nil,不产生任何网络请求。
+// ctx 控制等待上限,内置超时作为兼底。
+func Analytics(ctx context.Context, version, secret, measurement, format string) error {
+	if secret == "" || measurement == "" || !Enabled() {
+		return nil
+	}
+
+	now := time.Now()
+	body, err := json.Marshal(payload{
+		ClientID:        fmt.Sprintf("%d.%d", rand.Int31(), now.Unix()),
+		UserID:          clientID(),
+		TimestampMicros: now.UnixMicro(),
+		Events: []payloadEvent{
 			{
-				Name: "kaf_cli", // required
+				Name: eventName,
 				Params: map[string]any{
 					"os":      runtime.GOOS,
 					"arch":    runtime.GOARCH,
@@ -32,30 +100,71 @@ func Analytics(version, secret, measurement, format string) {
 				},
 			},
 		},
+	})
+	if err != nil {
+		return fmt.Errorf("构造上报数据失败: %w", err)
 	}
-	analytics.Send(payload)
+
+	query := url.Values{}
+	query.Add("api_secret", secret)
+	query.Add("measurement_id", measurement)
+
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, collectURL+"?"+query.Encode(), bytes.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("构造上报请求失败: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	res, err := httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("上报失败: %w", err)
+	}
+	defer func() {
+		// 已有错误时不另报关闭失败,避免掩盖真正的错误。
+		if cerr := res.Body.Close(); cerr != nil && err == nil {
+			err = fmt.Errorf("关闭上报响应失败: %w", cerr)
+		}
+	}()
+
+	if _, err := io.Copy(io.Discard, io.LimitReader(res.Body, maxResponseBytes)); err != nil {
+		return fmt.Errorf("读取上报响应失败: %w", err)
+	}
+	if res.StatusCode >= http.StatusBadRequest {
+		return fmt.Errorf("上报返回异常状态: %s", res.Status)
+	}
+	return nil
 }
 
-func getClientID() string {
-	clientID := fmt.Sprintf("%d", rand.Uint32())
-	config, err := os.UserConfigDir()
+// clientID 返回稳定的匿名标识,保存在用户配置目录里;
+// 读写失败时退化成一次性随机值。
+func clientID() string {
+	fallback := fmt.Sprintf("%d", rand.Uint32())
+
+	configDir, err := os.UserConfigDir()
 	if err != nil {
-		return clientID
+		return fallback
 	}
-	dir := filepath.Join(config, "kaf-cli")
-	filepath := filepath.Join(dir, "config")
-	if exist, _ := utils.IsExists(filepath); exist {
-		bs, err := os.ReadFile(filepath)
-		if err != nil {
-			return clientID
+	dir := filepath.Join(configDir, "kaf-cli")
+	path := filepath.Join(dir, "config")
+
+	bs, err := os.ReadFile(path)
+	switch {
+	case err == nil:
+		if id := strings.TrimSpace(string(bs)); id != "" {
+			return id
 		}
-		clientID = string(bs)
-	} else {
-		err := os.MkdirAll(dir, 0700)
-		if err != nil {
-			return clientID
-		}
-		_ = os.WriteFile(filepath, []byte(clientID), 0700)
+	case !errors.Is(err, os.ErrNotExist):
+		return fallback
 	}
-	return clientID
+
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fallback
+	}
+	if err := os.WriteFile(path, []byte(fallback), 0o600); err != nil {
+		return fallback
+	}
+	return fallback
 }

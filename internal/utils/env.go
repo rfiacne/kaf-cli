@@ -1,12 +1,11 @@
 package utils
 
-import (
-	"os"
-)
+import "os"
 
-func GetEnv(key, defaultvalue string) string {
+// GetEnv 读取环境变量,未设置或为空时返回默认值。
+func GetEnv(key, defaultValue string) string {
 	if v := os.Getenv(key); v != "" {
 		return v
 	}
-	return defaultvalue
+	return defaultValue
 }

@@ -1,14 +1,18 @@
 .idea
 *.epub
-*.mobi
 *.txt
+*.mobi
 *.exe
 *.tmp
 *.zio
-kaf-cli-*
 samples
 .aider*
-kaf-mcp
-cli
-mcp
-main
+
+# 以下都是构建产物,必须加前导斜杠只匹配仓库根目录。
+# 不带斜杠的 cli/mcp/main 会同时匹配 cmd/cli、internal/mcp 这类源码目录,
+# 导致这些目录下新增的文件(例如 internal/mcp/mcp_test.go)被 git 静默忽略。
+/kaf-cli-*
+/kaf-mcp
+/cli
+/mcp
+/main

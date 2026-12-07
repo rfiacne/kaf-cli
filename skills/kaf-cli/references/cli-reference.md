@@ -12,7 +12,7 @@ kaf-cli [选项]
 |------|------|--------|------|
 | `-filename` | string | (必填) | txt 文件路径，必须以 `.txt` 结尾 |
 | `-out` | string | 书名 | 输出文件名，不需要包含格式后缀 |
-| `-format` | string | `epub` | 输出格式：`epub`、`mobi`、`azw3`、`all`。可通过环境变量 `KAF_CLI_FORMAT` 修改默认值 |
+| `-format` | string | `all` | 输出格式：`epub`、`mobi`、`azw3`、`all`。可通过环境变量 `KAF_CLI_FORMAT` 修改默认值 |
 
 ### 书籍信息
 
@@ -48,9 +48,11 @@ kaf-cli [选项]
 | `-indent` | uint | `2` | 段落缩进字数 |
 | `-bottom` | string | `1em` | 段落间距，单位可以为 `em`、`px` |
 | `-line-height` | string | `1.5rem` | 行高，用于控制行间距 |
+| `-title-size` | string | `1.8` | 章节标题字号，单位 rem，不填时使用 1.8 |
 | `-font` | string | 无 | 嵌入字体文件路径，嵌入后 epub 正文将使用该字体 |
 | `-separate-chapter-number` | bool | `false` | 分离章节序号和标题样式，序号单独一行显示 |
-| `-custom-css-file` | string | 无 | 自定义 CSS 文件路径，覆盖默认样式 |
+| `-custom-css` | string | 无 | 自定义 CSS 内容，原样追加到默认样式之后 |
+| `-custom-css-file` | string | 无 | 自定义 CSS 文件路径，优先级高于 `-custom-css`。文件不存在时直接报错退出，不会静默产出无样式的书 |
 
 ### 其他
 
@@ -109,6 +111,8 @@ kaf-cli 默认可以自动识别以下章节格式：
 | `KAF_CLI_ALIGN` | 默认标题对齐方式 | `left`、`center`、`right` |
 | `KAF_CLI_LANG` | 默认语言 | `zh`、`en`、`ja` 等 |
 | `KAF_CLI_FORMAT` | 默认输出格式 | `epub`、`mobi`、`azw3`、`all` |
+| `KAF_CLI_TELEMETRY` | 设为 `off`/`0`/`false`/`no` 关闭使用统计上报 | `off` |
+| `KAF_CLI_NO_TELEMETRY` | 非空且非假值即关闭上报（通用不追踪开关） | `1` |
 
 ## 自定义 CSS
 
