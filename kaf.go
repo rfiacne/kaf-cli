@@ -30,6 +30,10 @@ var Version = "dev"
 // 内部包外部无法导入,这里转出来供调用方用 errors.Is 判断。
 var ErrNotTxtFile = model.ErrNotTxtFile
 
+// ErrNothingParsed 表示文件里既没识别到章节标题也没读到正文。
+// 与"读文件失败"区分开:前者要换文件或改 -match,后者要查路径和权限。
+var ErrNothingParsed = core.ErrNothingParsed
+
 // Book 是一本待转换的书。
 type Book = model.Book
 

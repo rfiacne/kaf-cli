@@ -43,6 +43,42 @@ func parseContent(t *testing.T, content string) []model.Section {
 	return book.SectionList
 }
 
+// 空文件、纯空白文件不能算转换成功:用户指错文件时最需要的是立刻失败并说清原因,
+// 而不是一本 2 KB 的、写着"转换完成!"的空电子书。
+func TestParseFailsWhenNothingReadable(t *testing.T) {
+	for _, tc := range []struct{ name, body string }{
+		{"空文件", ""},
+		{"只有空白字符", "   \n\t\n   \n"},
+		{"只有换行", "\n\n\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			book := writeBook(t, []byte(tc.body))
+			if err := Check(testCtx, book, "test"); err != nil {
+				t.Fatalf("Check 失败: %v", err)
+			}
+			err := Parse(testCtx, book)
+			if err == nil {
+				t.Fatalf("应报错, 实际解析出 %d 节: %+v", len(book.SectionList), book.SectionList)
+			}
+			if !errors.Is(err, ErrNothingParsed) {
+				t.Errorf("错误应包 ErrNothingParsed 供调用方判断, 实际: %v", err)
+			}
+			// 错误信息要能告诉用户下一步做什么。
+			if !strings.Contains(err.Error(), "-match") {
+				t.Errorf("错误信息应提示 -match 这个出路, 实际: %v", err)
+			}
+		})
+	}
+}
+
+// 反向边界:只有标题、正文为空的清单式文件确实有结构,不能误杀。
+func TestParseAcceptsTitleOnlyBook(t *testing.T) {
+	sections := parseContent(t, "第一章 起\n第二章 走\n第三章 结\n")
+	if len(sections) != 3 {
+		t.Fatalf("章节数 = %d, 期望 3: %+v", len(sections), titles(sections))
+	}
+}
+
 func TestParseChapters(t *testing.T) {
 	sections := parseContent(t, "第一章 起\n正文A\n第二章 走\n正文B\n")
 	if len(sections) != 2 {
@@ -108,9 +144,18 @@ func TestParseWithoutChapterMarkerUsesUnknownTitle(t *testing.T) {
 	}
 }
 
-func TestParseEmptyFileProducesNoSection(t *testing.T) {
-	if sections := parseContent(t, ""); len(sections) != 0 {
-		t.Fatalf("空文件不应产生章节, 实际: %+v", titles(sections))
+// 旧行为是空文件静默解析出 0 节然背后来一本空书;
+// 现在 Parse 直接报错。这里同时钉住它不会凭空造出一个空章节。
+func TestParseEmptyFileFailsWithoutInventingSection(t *testing.T) {
+	book := writeBook(t, nil)
+	if err := Check(testCtx, book, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Parse(testCtx, book); !errors.Is(err, ErrNothingParsed) {
+		t.Fatalf("空文件应报 ErrNothingParsed, 实际: %v", err)
+	}
+	if len(book.SectionList) != 0 {
+		t.Errorf("失败时不应留下造出来的章节: %+v", titles(book.SectionList))
 	}
 }
 

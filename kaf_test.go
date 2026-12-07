@@ -52,6 +52,26 @@ func TestConvertEndToEnd(t *testing.T) {
 	}
 }
 
+// 库调用方拿得到这个错误才能区分"空书"和"读失败"。
+func TestConvertEmptyFileReturnsExportedError(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "空.txt")
+	if err := os.WriteFile(src, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	book, err := kafcli.NewSimpleBook(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	book.Cover = "none"
+	book.Out = filepath.Join(dir, "out")
+	book.Format = "epub"
+
+	if err := kafcli.Convert(context.Background(), book); !errors.Is(err, kafcli.ErrNothingParsed) {
+		t.Fatalf("期望导出的 ErrNothingParsed, 实际: %v", err)
+	}
+}
+
 func TestConvertRejectsNonTxt(t *testing.T) {
 	book := newBook(t)
 	book.Filename = filepath.Join(filepath.Dir(book.Filename), "book.pdf")

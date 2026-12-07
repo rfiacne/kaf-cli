@@ -203,6 +203,53 @@ func TestCheckFailsFastOnMissingOutputDir(t *testing.T) {
 }
 
 // 输出名不带目录是常态(只传了个书名),不能被当成非法。
+// -out 书.epub 的本意是产物叫 书.epub,不是 书.epub.epub。
+// 不认识的后缀不能动:书名里带后缀是常事。
+func TestCheckStripsDuplicatedFormatExtension(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{"书.epub", "书"},
+		{"书.MOBI", "书"},
+		{"书.azw3", "书"},
+		{"书.tar", "书.tar"},
+		{"书", "书"},
+		{"书.", "书."},
+		{".epub", ".epub"}, // 去完就什么都不剩了
+	} {
+		book := &model.Book{Filename: "书.txt", Out: tc.in, Cover: "none"}
+		if err := Check(testCtx, book, "test"); err != nil {
+			t.Fatalf("Check(%q) 失败: %v", tc.in, err)
+		}
+		if book.Out != tc.want {
+			t.Errorf("Out = %q, 期望 %q", book.Out, tc.want)
+		}
+	}
+}
+
+// 改了用户传进来的值就要说一声,不能默默改。
+func TestCheckWarnsWhenOutExtensionStripped(t *testing.T) {
+	book := &model.Book{Filename: "书.txt", Out: "书.epub", Cover: "none"}
+	if err := Check(testCtx, book, "test"); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, w := range book.Warnings {
+		if strings.Contains(w, "epub") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("去重复后缀应留下提示, 实际 Warnings: %v", book.Warnings)
+	}
+
+	plain := &model.Book{Filename: "书.txt", Out: "书", Cover: "none"}
+	if err := Check(testCtx, plain, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if len(plain.Warnings) != 0 {
+		t.Errorf("没改动就不该有提示: %v", plain.Warnings)
+	}
+}
+
 func TestCheckAcceptsBareOutputName(t *testing.T) {
 	book := &model.Book{Filename: "书.txt", Out: "书"}
 	if err := Check(testCtx, book, "test"); err != nil {

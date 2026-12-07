@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -151,6 +152,29 @@ func escapeTags(s string) string {
 	return strings.ReplaceAll(s, ">", "&gt;")
 }
 
+// ErrNothingParsed 表示整本读下来既没有章节也没有正文。
+// 单独定义是为了调用方能区"文件是空的"和"读文件失败":
+// 两者的处理完全不同,前者要改 -match 或者换个文件。
+var ErrNothingParsed = errors.New("没有解析到任何内容")
+
+// hasReadableContent 判断解析结果里是否至少有一点真实内容:
+// 要么有非空白正文,要么识别到了真正的章节标题(不等于默认的未知章节名)。
+// 只有标题没有正文的清单式文件算有内容:它确实有结构。
+func hasReadableContent(sections []model.Section, unknownTitle string) bool {
+	for _, section := range sections {
+		if strings.TrimSpace(section.Content) != "" {
+			return true
+		}
+		if title := strings.TrimSpace(section.Title); title != "" && title != unknownTitle {
+			return true
+		}
+		if hasReadableContent(section.Sections, unknownTitle) {
+			return true
+		}
+	}
+	return false
+}
+
 // Parse 读取 txt 文件、识别编码和章节,把结果写入 book.SectionList。
 // 进度信息写到 book.Printer;ctx 取消时在中途安全退出,不再继续解析。
 func Parse(ctx context.Context, book *model.Book) (err error) {
@@ -241,6 +265,14 @@ func Parse(ctx context.Context, book *model.Book) (err error) {
 	}
 
 	sectionList := groupByVolume(book, contentList)
+
+	// 既没识别到章节标题、也没读到正文,这本书就是空的。
+	// 继续走下去会产出一本只有封面和制作说明的电子书,还报"转换完成",
+	// 指错文件、或者下载了空文件的用户完全看不出已经出错。
+	if !hasReadableContent(sectionList, book.UnknownTitle) {
+		return fmt.Errorf("%w: %s 是空文件,或者章节标题没被识别(可用 -match 指定标题规则,例: -match \"第.{1,8}章\")",
+			ErrNothingParsed, filepath.Base(book.Filename))
+	}
 
 	p.Println("读取文件耗时:", time.Since(start))
 	p.Println("匹配章节:", model.SectionCount(sectionList))

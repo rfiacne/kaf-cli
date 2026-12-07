@@ -73,7 +73,37 @@ func setDefaultValues(book *model.Book) {
 		// 完全可能带 / : ? 或 ".."。调用方显式传的 -out 是路径,原样尊重。
 		book.Out = utils.SanitizeFileName(book.Bookname, "book")
 	}
+	stripDuplicatedFormatExt(book)
 	book.Lang = utils.ParseLang(book.Lang)
+}
+
+// formatExts 是产物会拼上的扩展名。产物名是"输出名 + 扩展名",所以输出名
+// 自己带同样的扩展名会得到 书.epub.epub —— 用户写 -out 书.epub 要的是 书.epub。
+var formatExts = []string{".epub", ".mobi", ".azw3"}
+
+// stripDuplicatedFormatExt 去掉输出名末尾重复的格式后缀。
+// 只认这三种后缀:书名里的其它点(书.tar、第2.0版)一律不动。
+func stripDuplicatedFormatExt(book *model.Book) {
+	ext := filepath.Ext(book.Out)
+	if ext == "" {
+		return
+	}
+	for _, formatExt := range formatExts {
+		if !strings.EqualFold(ext, formatExt) {
+			continue
+		}
+		trimmed := strings.TrimSuffix(book.Out, ext)
+		if trimmed == "" {
+			// 整个名字就是一个后缀,去掉就什么都不剩了,原样保留。
+			return
+		}
+		book.Out = trimmed
+		// 改了用户传进来的值就要说一声。产物实际扩展名由 -format 决定,
+		// 这里不猜具体名字,只说后缀按基础名处理了。
+		book.Warnings = append(book.Warnings,
+			fmt.Sprintf("输出名 %s 的 %s 后缀已按基础名处理(产物会重新拼接格式后缀)", trimmed+ext, ext))
+		return
+	}
 }
 
 // genCover 是 utils.GenCover 的引用,只是为了在测试里替换成
