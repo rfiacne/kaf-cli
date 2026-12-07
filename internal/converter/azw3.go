@@ -64,7 +64,7 @@ func (convert Azw3Converter) Build(ctx context.Context, book model.Book) error {
 		return err
 	}
 
-	chunks := SectionSliceChunk(book.SectionList, azw3ChunksSize)
+	chunks := SectionSliceChunk(book.SectionList, Azw3ChunksSize)
 	for i, chunk := range chunks {
 		if err := checkCancel(ctx); err != nil {
 			return err
@@ -109,8 +109,10 @@ func (convert Azw3Converter) Build(ctx context.Context, book model.Book) error {
 	return nil
 }
 
-// azw3ChunksSize 是单个 azw3 文件允许的最大章节数,超出后拆分文件。
-const azw3ChunksSize = 2000
+// Azw3ChunksSize 是单个 azw3 文件允许的最大章节数,超出后拆成
+// out_1.azw3 / out_2.azw3 ……导出是为了让调用方(例如 mcp 负贵把产物
+// 路径报给用户)能算出同样的文件名,不用拷一份常量各自漂移。
+const Azw3ChunksSize = 2000
 
 // loadCover 解码封面图片,未配置封面时返回 nil。
 func loadCover(cover string) (img image.Image, err error) {

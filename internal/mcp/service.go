@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/mark3labs/mcp-go/mcp"
@@ -277,31 +278,57 @@ func (s *ConverterService) convertBook(ctx context.Context, arguments map[string
 		logger.Debug("analytics failed", "error", err)
 	}
 
-	bookfile, err = outputPath(book)
+	files, err := outputPaths(book)
 	if err != nil {
 		logger.Error("locate output file failed", "error", err, "out", book.Out)
 		return "", "", err
 	}
-	logger.Info("convert done", "file", bookfile)
-	return book.Bookname, bookfile, nil
+	bookfile = files[0]
+	logger.Info("convert done", "files", files)
+	return summarizeProducts(book.Bookname, files), bookfile, nil
 }
 
-// outputPath 返回本次转换主产物的绝对路径。
-// 按 epub > azw3 > mobi 的顺序取第一个确实生成了的文件。
-func outputPath(book *model.Book) (string, error) {
-	for _, name := range []string{book.Out + ".epub", book.Out + ".azw3", book.Out + ".mobi"} {
+// outputPaths 返回本次转换实际生成的全部产物绝对路径,按 epub > azw3 > mobi 排序。
+//
+// 必须把 azw3 分卷一起找:章节数超过阈值时根本没有 out.azw3 这个文件,
+// 只看它会把自己的成功转换报成"没有产出任何文件"。
+// 分卷名不用 filepath.Glob:清洗后的输出名仍可能带 [ ] 这类 glob 元字符
+// (书名里的方头括号很常见),按序号探测不会误判。
+func outputPaths(book *model.Book) ([]string, error) {
+	var found []string
+	for _, name := range azw3CandidateNames(book) {
 		exists, err := utils.IsExists(name)
-		if err != nil {
-			return "", fmt.Errorf("检查输出文件失败: %w", err)
-		}
-		if !exists {
+		if err != nil || !exists {
 			continue
 		}
 		abs, err := filepath.Abs(name)
 		if err != nil {
-			return "", fmt.Errorf("计算输出文件绝对路径失败: %w", err)
+			return nil, fmt.Errorf("计算输出文件绝对路径失败: %w", err)
 		}
-		return abs, nil
+		found = append(found, abs)
 	}
-	return "", fmt.Errorf("转换没有产出任何文件(%s)", book.Out)
+	if len(found) == 0 {
+		return nil, fmt.Errorf("转换没有产出任何文件(%s)", book.Out)
+	}
+	return found, nil
+}
+
+// azw3CandidateNames 列出需要检查的产物文件名:epub 、azw3(含分卷)、mobi。
+func azw3CandidateNames(book *model.Book) []string {
+	names := []string{book.Out + ".epub", book.Out + ".azw3"}
+	// 分卷数量由章节数直接算出,不用猜上限也不用 glob。
+	chunks := (model.SectionCount(book.SectionList) + converter.Azw3ChunksSize - 1) / converter.Azw3ChunksSize
+	for i := 1; i <= chunks; i++ {
+		names = append(names, fmt.Sprintf("%s_%d.azw3", book.Out, i))
+	}
+	return append(names, book.Out+".mobi")
+}
+
+// summarizeProducts 给工具结果拼一句人话。拆卷时只报第一个文件等于把剩下的卷藏起来,
+// 调用方(模型)需要完整列表才能把所有卷都给用户。
+func summarizeProducts(bookname string, files []string) string {
+	if len(files) == 1 {
+		return bookname
+	}
+	return fmt.Sprintf("%s(共 %d 个文件: %s)", bookname, len(files), strings.Join(files, "、"))
 }

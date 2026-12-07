@@ -1,11 +1,13 @@
 package mcp
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/ystyle/kaf-cli/internal/converter"
 	"github.com/ystyle/kaf-cli/internal/model"
 )
 
@@ -16,12 +18,15 @@ func TestOutputPathPrefersEpub(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got, err := outputPath(&model.Book{Out: base})
+	got, err := outputPaths(&model.Book{Out: base})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want, _ := filepath.Abs(base + ".epub"); got != want {
-		t.Errorf("outputPath = %q, 期望 %q", got, want)
+	if want, _ := filepath.Abs(base + ".epub"); got[0] != want {
+		t.Errorf("主产物 = %q, 期望 %q", got[0], want)
+	}
+	if len(got) != 3 {
+		t.Errorf("全部产物应一并报出, 实际 %d 个: %v", len(got), got)
 	}
 }
 
@@ -30,19 +35,58 @@ func TestOutputPathFallsBackToOtherFormats(t *testing.T) {
 	if err := os.WriteFile(base+".azw3", []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got, err := outputPath(&model.Book{Out: base})
+	got, err := outputPaths(&model.Book{Out: base})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want, _ := filepath.Abs(base + ".azw3"); got != want {
-		t.Errorf("outputPath = %q, 期望 %q", got, want)
+	if want, _ := filepath.Abs(base + ".azw3"); got[0] != want {
+		t.Errorf("主产物 = %q, 期望 %q", got[0], want)
+	}
+}
+
+// 回归测试:azw3 章节数超过阈值时会拆卷,根本没有 out.azw3 这个文件。
+// 只找 out.azw3 会把一次成功的转换报成"没有产出任何文件"。
+func TestOutputPathsIncludesAzw3Chunks(t *testing.T) {
+	base := filepath.Join(t.TempDir(), "书")
+	for _, i := range []int{1, 2} {
+		name := fmt.Sprintf("%s_%d.azw3", base, i)
+		if err := os.WriteFile(name, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	book := &model.Book{Out: base}
+	// 超过两个分卷阈值,对应 out_1.azw3 和 out_2.azw3。
+	for i := 0; i < converter.Azw3ChunksSize*2-1; i++ {
+		book.SectionList = append(book.SectionList, model.Section{Title: "章节"})
+	}
+
+	got, err := outputPaths(book)
+	if err != nil {
+		t.Fatalf("拆卷产物必须被找到: %v", err)
+	}
+	want1, _ := filepath.Abs(base + "_1.azw3")
+	want2, _ := filepath.Abs(base + "_2.azw3")
+	if len(got) != 2 || got[0] != want1 || got[1] != want2 {
+		t.Errorf("分卷 = %v, 期望 [%s %s] 按序号排列", got, want1, want2)
+	}
+
+	// 拆卷时结果文本要把全部卷列出,否则剩下的卷对用户隐身的。
+	summary := summarizeProducts("书名", got)
+	if !strings.Contains(summary, "2 个文件") || !strings.Contains(summary, want2) {
+		t.Errorf("摘要应列出全部产物: %q", summary)
+	}
+}
+
+func TestSummarizeProductsSingleFileIsJustBookname(t *testing.T) {
+	if got := summarizeProducts("书名", []string{"/x/书.epub"}); got != "书名" {
+		t.Errorf("单产物摘要 = %q, 期望就是书名", got)
 	}
 }
 
 // 转换没产出任何文件时必须报错,而不是返回一个不存在的路径给客户端。
 func TestOutputPathNoOutput(t *testing.T) {
 	base := filepath.Join(t.TempDir(), "book")
-	_, err := outputPath(&model.Book{Out: base})
+	_, err := outputPaths(&model.Book{Out: base})
 	if err == nil {
 		t.Fatal("没有产物时应返回错误")
 	}
