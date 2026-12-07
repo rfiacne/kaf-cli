@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/mark3labs/mcp-go/server"
 )
@@ -104,6 +105,41 @@ func TestConvertBookRespectsCancellation(t *testing.T) {
 	})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("已取消的请求应返回 context.Canceled, 实际: %v", err)
+	}
+}
+
+// 排队中的请求必须能被取消:占住信号量模拟"前一个转换还在跑",
+// 新请求不能一直挂到前一个结束(kindlegen 可以跑几分钟)。
+func TestConvertBookCancellationWhileQueued(t *testing.T) {
+	svc := newTestService(t)
+
+	blocker := svc.slot()
+	blocker <- struct{}{}
+	t.Cleanup(func() { <-blocker })
+
+	args := map[string]any{
+		"filename": writeTxt(t),
+		"out":      filepath.Join(t.TempDir(), "out"),
+		"format":   "epub",
+		"cover":    "none",
+	}
+
+	canceledCtx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, _, err := svc.convertBook(canceledCtx, args); !errors.Is(err, context.Canceled) {
+		t.Errorf("已取消的请求应立刻失败, 实际: %v", err)
+	}
+
+	ctx, cancelTimeout := context.WithTimeout(context.Background(), 80*time.Millisecond)
+	defer cancelTimeout()
+
+	start := time.Now()
+	_, _, err := svc.convertBook(ctx, args)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("排队期间应响应取消, 实际: %v", err)
+	}
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
+		t.Errorf("排队取消不该等前一个转换结束, 实际耗时 %v", elapsed)
 	}
 }
 

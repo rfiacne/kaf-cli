@@ -78,6 +78,40 @@ func TestParseBookInfoFromFilename(t *testing.T) {
 	}
 }
 
+// 回归测试:不指定 -out 时输出名默认取书名,而书名可能带 / : ? 这类
+// 不能进文件名的字符,甚至 ".."。直接拼进输出路径的后果是
+// 写不出文件、或者产物跑到另一个目录去。
+func TestCheckSanitizesDerivedOutName(t *testing.T) {
+	tests := []struct {
+		name     string
+		filename string
+		want     string
+	}{
+		{"Windows 非法字符替换成下划线", "《A:B*C》作者：某人.txt", "A_B_C"},
+		{"路径分隔符不能变成子目录", "《a/b\\c》作者：某人.txt", `a_b_c`},
+		{"纯点号不能逃出目录", "《..》作者：某人.txt", "book"},
+		{"正常中文书名保持不变", "《希灵帝国》作者：远瞳.txt", "希灵帝国"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			book := &model.Book{Filename: tt.filename}
+			if err := Check(testCtx, book, "test"); err != nil {
+				t.Fatalf("Check 失败: %v", err)
+			}
+			if book.Out != tt.want {
+				t.Errorf("Out = %q, 期望 %q", book.Out, tt.want)
+			}
+			if base := filepath.Base(book.Out); base != book.Out {
+				t.Errorf("输出名不应包含目录成分: %q", book.Out)
+			}
+			if book.Bookname == "" {
+				t.Error("元数据里的书名不应被输出名清洗影响")
+			}
+		})
+	}
+}
+
 func TestCompileRegexRejectsInvalidPatterns(t *testing.T) {
 	tests := []struct {
 		name       string

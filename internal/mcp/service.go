@@ -28,10 +28,16 @@ var (
 type ConverterService struct {
 	version string
 
-	// convertMu 串行化整条转换链路。本服务启动时可能 os.Chdir 到一个共享
-	// 工作目录,而产物文件名又默认取自书名,并发转换会互相覆盖输出文件,
-	// 因此在按请求隔离输出目录之前必须串行执行。
-	convertMu sync.Mutex
+	// 转换链路必须串行:服务启动时可能 os.Chdir 到一个共享工作目录,
+	// 而产物文件名又默认取自书名,并发转换会互相覆盖输出文件。
+	//
+	// 用容量为 1 的信号量而不是 sync.Mutex:排队中的请求必须能被客户端取消。
+	// kindlegen 可以跑上几分钟,拿 Mutex 的话后面的请求只能干等着,
+	// 客户端断开也释放不了。
+	//
+	// 延迟初始化,保证 &ConverterService{} 零值可以直接用(向 nil 信道发送会永久阻塞)。
+	slotOnce    sync.Once
+	convertSlot chan struct{}
 }
 
 // RegisterTools 把 kaf_convert 和 repo-url 两个工具注册到 srv。
@@ -136,6 +142,12 @@ func (s *ConverterService) RegisterTools(srv *server.MCPServer, version string) 
 	})
 }
 
+// slot 返回串行化用的信号量,首次调用时初始化。
+func (s *ConverterService) slot() chan struct{} {
+	s.slotOnce.Do(func() { s.convertSlot = make(chan struct{}, 1) })
+	return s.convertSlot
+}
+
 // convertBook 按 kaf_convert 的工具参数转换一本书,返回书名和主产物的绝对路径。
 // 从 handler 闭包里拆出来:参数映射、取消响应、串行化这些行为要能离开 mcp 服务单独测试。
 func (s *ConverterService) convertBook(ctx context.Context, arguments map[string]any) (bookname, bookfile string, err error) {
@@ -229,8 +241,13 @@ func (s *ConverterService) convertBook(ctx context.Context, arguments map[string
 	}
 
 	// 排队期间客户端可能已经取消请求,拿到锁后先确认还有必要干活。
-	s.convertMu.Lock()
-	defer s.convertMu.Unlock()
+	select {
+	case s.slot() <- struct{}{}:
+		defer func() { <-s.slot() }()
+	case <-ctx.Done():
+		logger.Error("request canceled while queued", "error", ctx.Err(), "filename", filename)
+		return "", "", fmt.Errorf("等待转换队列时被取消: %w", ctx.Err())
+	}
 	if err = ctx.Err(); err != nil {
 		logger.Error("request canceled before start", "error", err, "filename", filename)
 		return "", "", err

@@ -71,7 +71,7 @@ Usage of kaf-cli:
   -bottom string
     	段落间距(单位可以为em、px) (default "1em")
   -cover string
-    	封面图片可为: 本地图片, 和orly。 设置为orly时生成orly风格的封面, 需要连接网络。 (default "cover.png")
+    	封面: 本地图片路径(jpg、png)、none(不使用封面)、orly(联网生成 O'Reilly 风格封面)。指定的图片不存在时自动不使用封面 (default "cover.png")
   -cover-orly-color string
     	orly封面的主题色, 可以为1-16和hex格式的颜色代码, 不填时随机
   -cover-orly-idx int
@@ -158,6 +158,9 @@ kaf-cli ~/全职法师.txt -format epub
 kaf-cli -filename ~/books/全职法师.txt -out ~/books/全职法师
 ```
 
+不传 `-out` 时输出名由书名派生,会做文件名清洗:`/ \ : * ? " < > |` 换成 `_`、
+空白折叠、超过 80 字截断(避开文件系统的文件名长度上限)。因此书名带冒号或斜杠时,
+产物名和书名不会完全一致。显式传 `-out` 时路径原样使用,不做任何清洗。
 #### 退出码
 
 | 退出码 | 含义 |

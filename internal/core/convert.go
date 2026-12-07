@@ -65,7 +65,9 @@ func parseBookInfoFromFilename(book *model.Book) {
 
 func setDefaultValues(book *model.Book) {
 	if book.Out == "" {
-		book.Out = book.Bookname
+		// 只有自动派生的输出名需要清洗:书名可能来自文件名里的《...》,
+		// 完全可能带 / : ? 或 ".."。调用方显式传的 -out 是路径,原样尊重。
+		book.Out = utils.SanitizeFileName(book.Bookname, "book")
 	}
 	book.Lang = utils.ParseLang(book.Lang)
 }
