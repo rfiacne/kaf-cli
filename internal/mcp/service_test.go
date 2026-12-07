@@ -35,6 +35,20 @@ func writeTxt(t *testing.T) string {
 	return path
 }
 
+// writeTxtNamed 造一本指定书名的 txt,用于需要区分产物的并发用例。
+func writeTxtNamed(t *testing.T, bookname string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), bookname+".txt")
+	content := strings.Join([]string{
+		"第一章 起", bookname + "的正文A",
+		"第二章 走", bookname + "的正文B", "",
+	}, "\n")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
 func TestConvertBookRequiresFilename(t *testing.T) {
 	svc := newTestService(t)
 	if _, _, err := svc.convertBook(context.Background(), map[string]any{}); err == nil {
@@ -110,38 +124,83 @@ func TestConvertBookRespectsCancellation(t *testing.T) {
 	}
 }
 
-// 排队中的请求必须能被取消:占住信号量模拟"前一个转换还在跑",
+// 同一个输出路径上排队时必须能被取消:占住那把锁模拟"上一本还在转",
 // 新请求不能一直挂到前一个结束(kindlegen 可以跑几分钟)。
 func TestConvertBookCancellationWhileQueued(t *testing.T) {
 	svc := newTestService(t)
+	out := filepath.Join(t.TempDir(), "out")
 
-	blocker := svc.slot()
-	blocker <- struct{}{}
-	t.Cleanup(func() { <-blocker })
+	release, err := svc.outLocks.acquire(context.Background(), out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(release)
 
 	args := map[string]any{
 		"filename": writeTxt(t),
-		"out":      filepath.Join(t.TempDir(), "out"),
+		"out":      out,
 		"format":   "epub",
 		"cover":    "none",
 	}
 
 	canceledCtx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, _, err := svc.convertBook(canceledCtx, args); !errors.Is(err, context.Canceled) {
-		t.Errorf("已取消的请求应立刻失败, 实际: %v", err)
+	if _, _, cerr := svc.convertBook(canceledCtx, args); !errors.Is(cerr, context.Canceled) {
+		t.Errorf("已取消的请求应立刻失败, 实际: %v", cerr)
 	}
 
 	ctx, cancelTimeout := context.WithTimeout(context.Background(), 80*time.Millisecond)
 	defer cancelTimeout()
 
 	start := time.Now()
-	_, _, err := svc.convertBook(ctx, args)
+	_, _, err = svc.convertBook(ctx, args)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("排队期间应响应取消, 实际: %v", err)
 	}
 	if elapsed := time.Since(start); elapsed > 2*time.Second {
 		t.Errorf("排队取消不该等前一个转换结束, 实际耗时 %v", elapsed)
+	}
+}
+
+// 两本不同的书写到不同路径,不需要串行。这是把全局锁换成按输出路径加锁的目的。
+func TestConvertBookRunsDifferentOutputsInParallel(t *testing.T) {
+	svc := newTestService(t)
+	dir := t.TempDir()
+	bookA := writeTxtNamed(t, "甲书")
+	bookB := writeTxtNamed(t, "乙书")
+
+	type result struct {
+		file string
+		err  error
+	}
+	results := make([]result, 2)
+	args := []map[string]any{
+		{"filename": bookA, "out": filepath.Join(dir, "甲"), "format": "epub", "cover": "none"},
+		{"filename": bookB, "out": filepath.Join(dir, "乙"), "format": "epub", "cover": "none"},
+	}
+
+	var wg sync.WaitGroup
+	for i := range args {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			_, file, err := svc.convertBook(context.Background(), args[i])
+			results[i] = result{file, err}
+		}(i)
+	}
+	wg.Wait()
+
+	for i, got := range results {
+		if got.err != nil {
+			t.Fatalf("第 %d 本转换失败: %v", i+1, got.err)
+		}
+		if _, err := os.Stat(got.file); err != nil {
+			t.Errorf("第 %d 本产物缺失: %v", i+1, err)
+		}
+	}
+	// 产物不能串书:各自的输出名各自的文件。
+	if results[0].file == results[1].file {
+		t.Errorf("两本书返回了同一个产物: %s", results[0].file)
 	}
 }
 

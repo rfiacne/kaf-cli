@@ -5,9 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
@@ -29,16 +29,24 @@ var (
 type ConverterService struct {
 	version string
 
-	// 转换链路必须串行:服务启动时可能 os.Chdir 到一个共享工作目录,
-	// 而产物文件名又默认取自书名,并发转换会互相覆盖输出文件。
+	// outLocks 按输出路径串行化:同一个输出路径的转换串行,不同路径并行。
 	//
-	// 用容量为 1 的信号量而不是 sync.Mutex:排队中的请求必须能被客户端取消。
-	// kindlegen 可以跑上几分钟,拿 Mutex 的话后面的请求只能干等着,
-	// 客户端断开也释放不了。
-	//
-	// 延迟初始化,保证 &ConverterService{} 零值可以直接用(向 nil 信道发送会永久阻塞)。
-	slotOnce    sync.Once
-	convertSlot chan struct{}
+	// 乴先整条链路是一把全局锁,理由是产物默认取书名、并发会互相覆盖;
+	// 但那个粒度太粗了:两本不同的书写到不同文件,本来就可以并行,
+	// 而 kindlegen 一跑就是几分钟,全局串行等于把服务变成队列。
+	// 真正的冲突条件只有"输出路径相同",锁就只加在那里。
+	outLocks keyLocks
+}
+
+// outputKey 返回用于串行化的键:输出基名的绝对路径(不含格式后缀)。
+// 绝对路径是因为服务启动时可能 os.Chdir 到 KAF_DIR,相对路径在不同进程里指向不同位置。
+func outputKey(book *model.Book) string {
+	abs, err := filepath.Abs(book.Out)
+	if err != nil {
+		// 算不出绝对路径不致命,用原值当键只会多串行不会少串行。
+		return book.Out
+	}
+	return abs
 }
 
 // RegisterTools 把 kaf_convert 和 repo-url 两个工具注册到 srv。
@@ -143,14 +151,8 @@ func (s *ConverterService) RegisterTools(srv *server.MCPServer, version string) 
 	})
 }
 
-// slot 返回串行化用的信号量,首次调用时初始化。
-func (s *ConverterService) slot() chan struct{} {
-	s.slotOnce.Do(func() { s.convertSlot = make(chan struct{}, 1) })
-	return s.convertSlot
-}
-
-// convertBook 按 kaf_convert 的工具参数转换一本书,返回书名和主产物的绝对路径。
-// 从 handler 闭包里拆出来:参数映射、取消响应、串行化这些行为要能离开 mcp 服务单独测试。
+// convertBook 按 kaf_convert 的工具参数转换一本书,返回结果摘要和主产物的绝对路径。
+// 从 handler 闭包里拆出来:参数映射、取消响应、锁粒度这些行为要能离开 mcp 服务单独测试。
 func (s *ConverterService) convertBook(ctx context.Context, arguments map[string]any) (bookname, bookfile string, err error) {
 	logger.Info("request received", "tool", "kaf_convert", "params", arguments)
 
@@ -171,22 +173,34 @@ func (s *ConverterService) convertBook(ctx context.Context, arguments map[string
 
 	applyBookArguments(book, arguments)
 
-	// 排队期间客户端可能已经取消请求,拿到锁后先确认还有必要干活。
-	select {
-	case s.slot() <- struct{}{}:
-		defer func() { <-s.slot() }()
-	case <-ctx.Done():
-		logger.Error("request canceled while queued", "error", ctx.Err(), "filename", filename)
-		return "", "", fmt.Errorf("等待转换队列时被取消: %w", ctx.Err())
-	}
-	if err = ctx.Err(); err != nil {
-		logger.Error("request canceled before start", "error", err, "filename", filename)
-		return "", "", err
-	}
-
 	logger.Info("check start")
 	if err = core.Check(ctx, book, s.version); err != nil {
 		logger.Error("check failed", "error", err, "filename", filename)
+		return "", "", err
+	}
+	// 提前返回时在线封面临时目录不能留在磁盘上;Dispatcher.Convert 自己也会清,
+	// RemoveAll 重复调用无害。
+	defer func() {
+		if book.CoverTempDir == "" {
+			return
+		}
+		if cerr := os.RemoveAll(book.CoverTempDir); cerr != nil {
+			logger.Debug("清理封面临时目录失败", "error", cerr)
+		}
+	}()
+
+	// 只有写到同一个输出路径的请求会互相覆盖,锁加在这一层:
+	// 不同的书并行,同一本书的重复请求串行。
+	unlock, err := s.outLocks.acquire(ctx, outputKey(book))
+	if err != nil {
+		logger.Error("request canceled while waiting for output lock", "error", err, "filename", filename)
+		return "", "", fmt.Errorf("等待同一输出的转换完成时被取消: %w", err)
+	}
+	defer unlock()
+
+	// 排队期间客户端可能已经取消请求,拿到锁后先确认还有必要干活。
+	if err = ctx.Err(); err != nil {
+		logger.Error("request canceled before start", "error", err, "filename", filename)
 		return "", "", err
 	}
 
