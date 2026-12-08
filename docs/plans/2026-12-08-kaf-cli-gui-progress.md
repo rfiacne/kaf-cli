@@ -139,7 +139,16 @@ cd gui && go test ./... -count=1        # 现在是编译失败（缺字段与�
 - `cd gui && go test -race -count=1 ./...` → 39 passed；`-count=3` → 117 passed，0 race。
 - `just gate`：13 个包全 ok，govulncheck 0 漏洞，tidy-check 过；挂在 `build`（坏目标）。
 
-### 仍未 commit / push
+### 已 commit / push（用户 17:08 直接下的令）
 
-- 上面这些改动全部还在工作区。两份提交的拆法（① 核心库 + 测试 + 文档 ② `gui/` + `justfile` + `docs/`）
-  还没拿到许可；`kaf_cli.html`（原型）、`.pi/settings.json`（本地工具配置）该不该入库也没定。
+- 两份提交已推到 `origin`（`https://github.com/rfiacne/kaf-cli.git`）的 `master`：
+  - `689520e` feat: 转换流程开放成库 API，补 `-encoding` 与格式组合（核心库 + 测试 + README + skill 文档，15 个文件）。
+  - `ff735dc` feat: 加桌面 GUI（`gui/` 子模块）（`gui/` 全部代码与测试 + `justfile` 四个 gui 目标 + `docs/plans/` 三份文档，33 个文件）。
+  - `4547a78..ff735dc master -> master`；没动 `upstream`（`ystyle/kaf-cli`）。
+- 故意没入库的两个东西，等 owner 定：`kaf_cli.html`（UI 原型，设计文档里引用了它）、
+  `.pi/settings.json`（本地 agent 配置，建议加进 `.gitignore`）。
+- P9 没干完的部分：README 里还缺 GUI 截图（要跑 `just gui-build` + 开一次真窗口）；
+  `justfile:build` 这个坏目标（gate 就是挂在它上面）修还是删；CI 要不要加 gui job。
+- 顺手洗了 `justfile` 的行尾符：它在工作区是全 CRLF（HEAD 里是 LF），已改回 LF；
+  根因是 `.gitattributes` 的 `eol=lf` 名单靠扩展名，无扩展名的 `justfile` 只吃到
+  `* text=auto`，下次检出还会变回 CRLF（要治就补一行 `justfile text eol=lf`，等 owner 点头）。
