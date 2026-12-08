@@ -71,13 +71,21 @@ func TestFormatsToBuild(t *testing.T) {
 		format          string
 		epub, mobi, azw bool
 	}{
+		// formatsToBuild 只回答"用户点名要了什么":mobi 不再顺带要 epub,
+		// epub 要不要额外产出取决于有没有 kindlegen,那由 Convert 判断。
 		{"epub", true, false, false},
-		{"mobi", true, true, false},
+		{"mobi", false, true, false},
 		{"azw3", false, false, true},
 		{"all", true, true, true},
-		// 未知取值按 all 处理,与历史行为一致
+		// 一个都认不出来时按 all 处理,与历史行为一致
 		{"", true, true, true},
 		{"pdf", true, true, true},
+		// 逗号列表:只产出点名的格式
+		{"epub,azw3", true, false, true},
+		{"epub,mobi", true, true, false},
+		{"mobi,azw3", false, true, true},
+		// 空格和认不出的项不影响已点名的结果
+		{" azw3 , epub ,pdf", true, false, true},
 	}
 	for _, tt := range tests {
 		epub, mobi, azw := formatsToBuild(tt.format)
@@ -480,5 +488,51 @@ func TestDispatcherMobiWithoutKindlegenSkipsEpub(t *testing.T) {
 	}
 	if !log.called("mobi") {
 		t.Error("应由第三方库生成 mobi")
+	}
+}
+
+// epub 要不要额外产出取决于有没有 kindlegen:kindlegen 是从 epub 转 mobi 的。
+// 这条测试锁住"只产出点名的格式 + 该补的 epub 要补上"这组行为。
+func TestDispatcherBuildsOnlyRequestedFormats(t *testing.T) {
+	tests := []struct {
+		name      string
+		format    string
+		kindlegen string
+		want      []string
+	}{
+		{"mobi 配 kindlegen", "mobi", "/somewhere/kindlegen", []string{"epub", "kindlegen"}},
+		{"mobi 无 kindlegen", "mobi", "", []string{"mobi"}},
+		{"azw3+mobi 无 kindlegen", "azw3,mobi", "", []string{"azw3", "mobi"}},
+		{"azw3+mobi 配 kindlegen", "azw3,mobi", "/somewhere/kindlegen", []string{"epub", "azw3", "kindlegen"}},
+		// 没点 mobi 就不该碰 kindlegen
+		{"epub+azw3", "epub,azw3", "", []string{"epub", "azw3"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			log := &callLog{}
+			d := &Dispatcher{
+				Book:          buildBook(t, tt.format),
+				buildEpub:     log.fn("epub", nil),
+				buildAzw3:     log.fn("azw3", nil),
+				buildMobi:     log.fn("mobi", nil),
+				lookKindlegen: func() string { return tt.kindlegen },
+				convertMobi: func(context.Context, string, string, *progress.Printer) error {
+					log.record("kindlegen")
+					return nil
+				},
+			}
+			if err := d.Convert(testCtx); err != nil {
+				t.Fatal(err)
+			}
+			if len(log.calls) != len(tt.want) {
+				t.Fatalf("产出 %v, 期望 %v", log.calls, tt.want)
+			}
+			for i, want := range tt.want {
+				if log.calls[i] != want {
+					t.Errorf("第 %d 个产出是 %q, 期望 %q (全部: %v)", i, log.calls[i], want, log.calls)
+					break
+				}
+			}
+		})
 	}
 }

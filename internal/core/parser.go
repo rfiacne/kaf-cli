@@ -54,7 +54,10 @@ func readTxt(book *model.Book, filename string) (*bufio.Reader, io.Closer, error
 	if err != nil && !errors.Is(err, io.EOF) {
 		return nil, nopCloser{}, closeFile(f, fmt.Errorf("读取文件失败: %w", err))
 	}
-	enc, encName, _ := charset.DetermineEncoding(head, "text/plain")
+	enc, encName, err := pickEncoding(book, head)
+	if err != nil {
+		return nil, nopCloser{}, closeFile(f, err)
+	}
 	hasBOM := bytes.HasPrefix(head, utf8BOM)
 	if strings.EqualFold(encName, "utf-8") {
 		if hasBOM {
@@ -79,7 +82,7 @@ func readTxt(book *model.Book, filename string) (*bufio.Reader, io.Closer, error
 	book.Decoder = decoder
 	out, _, err := transform.Bytes(decoder, bs)
 	if err != nil {
-		return nil, nopCloser{}, fmt.Errorf("文本解码失败(检测到的编码: %s): %w", encName, err)
+		return nil, nopCloser{}, fmt.Errorf("文本解码失败(编码: %s): %w", encName, err)
 	}
 	return bufio.NewReader(bytes.NewReader(out)), nopCloser{}, nil
 }
@@ -91,6 +94,32 @@ func pickDecoder(enc encoding.Encoding, encName string) *encoding.Decoder {
 		return simplifiedchinese.GB18030.NewDecoder()
 	}
 	return enc.NewDecoder()
+}
+
+// pickEncoding 决定用什么编码读文件:book.Encoding 指定优先,留空才自动探测。
+//
+// 指定了就完全不再探测:探测会替用户改掉明说的编码,猜错时的乱码比报错更难排查。
+func pickEncoding(book *model.Book, head []byte) (encoding.Encoding, string, error) {
+	if book.Encoding == "" {
+		enc, name, _ := charset.DetermineEncoding(head, "text/plain")
+		return enc, name, nil
+	}
+	enc, name := charset.Lookup(book.Encoding)
+	if enc == nil {
+		return nil, "", fmt.Errorf("不支持的文本编码: %s", book.Encoding)
+	}
+	return enc, name, nil
+}
+
+// validateEncoding 提前拦住拼错的编码名,免得为一个无效参数先跑一次在线封面请求。
+func validateEncoding(book *model.Book) error {
+	if book.Encoding == "" {
+		return nil
+	}
+	if _, name := charset.Lookup(book.Encoding); name == "" {
+		return fmt.Errorf("不支持的文本编码: %s", book.Encoding)
+	}
+	return nil
 }
 
 // closeFile 关闭文件:已有错误时原样返回,否则把关闭失败作为错误返回。

@@ -7,7 +7,7 @@
 - 自定义封面
 - 支持生成Orly风格的书籍封面
 - 自动识别书名和章节(示例中所有用法都会自动识别)
-- 自动识别字符编码(自动解决中文乱码)
+- 自动识别字符编码(自动解决中文乱码),识别不准时可以用 -encoding 强制指定
 - 自定义章节标题识别规则
 - 自定义卷的标题识别规则
 - 自动给章节正文生成加粗居中的标题
@@ -43,6 +43,36 @@ kaf-cli 提供了 Agent Skill，安装后 AI 编程助手（Claude Code、Cursor
 ```shell
 npx skills add ystyle/kaf-cli
 ```
+
+### 桌面 GUI
+
+不想记参数可以用桌面版:把 txt 拖进窗口, 填书名作者, 点「开始转换」。
+
+窗口分四页:
+
+| 页 | 做什么 |
+| --- | --- |
+| 转换队列 | 拖文件进来, 看每本的状态与进度 |
+| 章节与正则 | `-match` / `-volume-match` / `-exclude` 这些章节识别规则 |
+| 封面与排版 | 封面来源、字体、缩进、行高、自定义 CSS 文件 |
+| CLI 与日志 | 当前选项等价于哪条命令, 以及 kaf-cli 的实时输出 |
+
+排版、语言、编码与上次输出目录会记在 `%AppData%\kaf-cli\preferences.json`(Windows),
+新入队的书默认沿用它; 窗口尺寸与位置由界面引擎自己记。转换完会弹一条提示,
+带「打开所在文件夹」按钮。
+
+构建 (需要 Go 1.27+ 与 [just](https://github.com/casey/just)):
+
+```shell
+git clone https://github.com/rfiacne/kaf-cli.git
+cd kaf-cli
+just gui-build   # 产物在 gui/build/windows-amd64/
+```
+
+`just gui-dev` 直接开窗口跑当前代码, `just gui-test` / `just gui-lint` 只跑 gui 这个
+子模块的测试与 lint。GUI 代码在 `gui/`, 是个独立 Go module, 直接调 `kafcli.Convert`
+等库函数, 不 exec 命令行; 界面引擎是 [MyGo](https://github.com/egoist/mygo)。
+目前只做了 Windows(macOS / Linux 的打包 MyGo 也支持, 但没人跑过)。
 
 ### 使用方法
 1. 解压, 把小说直接拖到 `kaf-cli.exe` 文件上面
@@ -80,6 +110,8 @@ Usage of kaf-cli:
     	自定义 CSS 内容, 原样追加到默认样式之后
   -custom-css-file string
     	自定义 CSS 文件路径, 优先级高于 -custom-css
+  -encoding string
+    	txt 编码: 留空自动探测。可填 utf-8、gb18030、gbk、big5 等常见编码名
   -exclude string
     	排除无效章节/卷的正则表达式 (default "^第[0-9一二三四五六七八九十零〇百千两 ]+(部门|部队|部属|部分|部件|部落|部.*：$)")
   -filename string
@@ -87,7 +119,7 @@ Usage of kaf-cli:
   -font string
     	嵌入字体, 之后epub的正文都将使用该字体
   -format string
-    	书籍格式: all、epub、mobi、azw3。环境变量KAF_CLI_FORMAT可修改默认值 (default "all")
+    	书籍格式: all、epub、mobi、azw3, 可以用逗号组合(如 epub,azw3)。环境变量KAF_CLI_FORMAT可修改默认值 (default "all")
   -indent uint
     	段落缩进字数 (default 2)
   -lang string

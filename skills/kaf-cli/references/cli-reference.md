@@ -11,8 +11,9 @@ kaf-cli [选项]
 | 参数 | 类型 | 默认值 | 说明 |
 |------|------|--------|------|
 | `-filename` | string | (必填) | txt 文件路径，必须以 `.txt` 结尾 |
+| `-encoding` | string | 自动 | 强制指定 txt 编码，如 `utf-8`、`gb18030`、`gbk`、`big5`。留空则自动探测；自动探测不准（输出乱码）时用它。编码名拼错会在读文件前就报错 |
 | `-out` | string | 书名 | 输出文件名，不需要包含格式后缀 |
-| `-format` | string | `all` | 输出格式：`epub`、`mobi`、`azw3`、`all`。可通过环境变量 `KAF_CLI_FORMAT` 修改默认值 |
+| `-format` | string | `all` | 输出格式：`epub`、`mobi`、`azw3`、`all`，可用逗号组合（如 `epub,azw3`）。可通过环境变量 `KAF_CLI_FORMAT` 修改默认值 |
 
 ### 书籍信息
 
@@ -148,7 +149,7 @@ kaf-cli 默认可以自动识别以下章节格式：
 |--------|------|------|
 | `KAF_CLI_ALIGN` | 默认标题对齐方式 | `left`、`center`、`right` |
 | `KAF_CLI_LANG` | 默认语言 | `zh`、`en`、`ja` 等 |
-| `KAF_CLI_FORMAT` | 默认输出格式 | `epub`、`mobi`、`azw3`、`all` |
+| `KAF_CLI_FORMAT` | 默认输出格式 | `epub`、`mobi`、`azw3`、`all`，或逗号组合 `epub,azw3` |
 | `KAF_CLI_TELEMETRY` | 设为 `off`/`0`/`false`/`no` 关闭使用统计上报 | `off` |
 | `KAF_CLI_NO_TELEMETRY` | 非空且非假值即关闭上报（通用不追踪开关） | `1` |
 

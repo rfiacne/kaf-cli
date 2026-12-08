@@ -19,7 +19,6 @@ import (
 	"github.com/ystyle/kaf-cli/internal/core"
 	"github.com/ystyle/kaf-cli/internal/model"
 	"github.com/ystyle/kaf-cli/internal/progress"
-	"github.com/ystyle/kaf-cli/internal/utils"
 	"github.com/ystyle/kaf-cli/pkg/analytics"
 )
 
@@ -38,40 +37,6 @@ const (
 	exitParseFile = 2
 	exitInterrupt = 130
 )
-
-// newBookFlags 构造一个全新的参数集合。
-// 每次新建 FlagSet 而不是复用 flag.CommandLine,帮助信息才能重复打印
-// 而不触发 flag 重复注册。
-func newBookFlags(book *model.Book) *flag.FlagSet {
-	fs := flag.NewFlagSet("kaf-cli", flag.ContinueOnError)
-	fs.StringVar(&book.Filename, "filename", "", "txt 文件名")
-	fs.StringVar(&book.Bookname, "bookname", "", "书名: 默认为txt文件名")
-	fs.StringVar(&book.Author, "author", "YSTYLE", "作者")
-	fs.StringVar(&book.Match, "match", "", "匹配标题的正则表达式, 不写可以自动识别, 如果没生成章节就参考教程。例: -match 第.{1,8}章 表示第和章字之间可以有1-8个任意文字")
-	fs.StringVar(&book.VolumeMatch, "volume-match", model.VolumeMatch, "卷匹配规则,设置为false可以禁用卷识别")
-	fs.StringVar(&book.ExclusionPattern, "exclude", model.DefaultExclusion, "排除无效章节/卷的正则表达式")
-	fs.StringVar(&book.UnknownTitle, "unknown-title", "章节正文", "未知章节默认名称")
-	// 旧拼写保留为别名:脚本和 Agent Skill 里已经写了 -unknow-title,不能突然失效。
-	fs.StringVar(&book.UnknownTitle, "unknow-title", "章节正文", "已废弃:请改用 -unknown-title,两者等价")
-	fs.StringVar(&book.Cover, "cover", "cover.png", "封面: 本地图片路径(jpg、png)、none(不使用封面)、orly(联网生成 O'Reilly 风格封面)。指定的图片不存在时自动不使用封面")
-	fs.StringVar(&book.CoverOrlyColor, "cover-orly-color", "", "orly封面的主题色, 可以为1-16和hex格式的颜色代码, 不填时随机")
-	fs.IntVar(&book.CoverOrlyIdx, "cover-orly-idx", -1, "orly封面的动物, 可以为0-41, 不填时随机, 具体图案可以查看: https://orly.nanmu.me")
-	fs.UintVar(&book.Max, "max", 35, "标题最大字数")
-	fs.UintVar(&book.Indent, "indent", 2, "段落缩进字数")
-	fs.StringVar(&book.Align, "align", utils.GetEnv("KAF_CLI_ALIGN", "center"), "标题对齐方式: left、center、right。环境变量KAF_CLI_ALIGN可修改默认值")
-	fs.StringVar(&book.Bottom, "bottom", "1em", "段落间距(单位可以为em、px)")
-	fs.StringVar(&book.LineHeight, "line-height", "", "行高(用于设置行间距, 默认为1.5rem)")
-	fs.StringVar(&book.TitleSize, "title-size", "", "章节标题字号, 单位rem, 不填时默认1.8")
-	fs.StringVar(&book.Font, "font", "", "嵌入字体, 之后epub的正文都将使用该字体")
-	fs.StringVar(&book.Lang, "lang", utils.GetEnv("KAF_CLI_LANG", "zh"), "设置语言: en,de,fr,it,es,zh,ja,pt,ru,nl。环境变量KAF_CLI_LANG可修改默认值")
-	fs.StringVar(&book.Format, "format", utils.GetEnv("KAF_CLI_FORMAT", "all"), "书籍格式: all、epub、mobi、azw3。环境变量KAF_CLI_FORMAT可修改默认值")
-	fs.StringVar(&book.Out, "out", "", "输出文件名，不需要包含格式后缀")
-	fs.BoolVar(&book.Tips, "tips", true, "添加本软件教程")
-	fs.BoolVar(&book.SeparateChapterNumber, "separate-chapter-number", false, "是否分离章节序号和标题样式（序号单独一行显示）")
-	fs.StringVar(&book.CustomCSS, "custom-css", "", "自定义 CSS 内容, 原样追加到默认样式之后")
-	fs.StringVar(&book.CustomCSSFile, "custom-css-file", "", "自定义 CSS 文件路径, 优先级高于 -custom-css")
-	return fs
-}
 
 // usagePause 是 Windows 下双击运行后usage 信息的停留时间,
 // 否则窗口一闪而过,用户看不到错误。测试里会置 0。
@@ -128,7 +93,7 @@ func run(args []string) int {
 			fmt.Fprintf(os.Stderr, "提示: %s\n", w)
 		}
 	}()
-	fs := newBookFlags(book)
+	fs := kafcli.NewBookFlags(book)
 
 	// Ctrl-C 取消整条转换链路:解析、在线封面请求、kindlegen 子进程都会停下。
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)

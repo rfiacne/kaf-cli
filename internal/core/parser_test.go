@@ -9,7 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"golang.org/x/text/encoding"
 	"golang.org/x/text/encoding/simplifiedchinese"
+	"golang.org/x/text/encoding/traditionalchinese"
 
 	"github.com/ystyle/kaf-cli/internal/model"
 )
@@ -319,6 +321,76 @@ func TestSanitizeHTMLTags(t *testing.T) {
 				t.Errorf("sanitizeHTMLTags(%q) = %q, 期望 %q", tt.input, got, tt.want)
 			}
 		})
+	}
+}
+
+// encodeWith 用指定编码器把文本变成文件字节。
+func encodeWith(t *testing.T, enc *encoding.Encoder, s string) []byte {
+	t.Helper()
+	bs, err := enc.Bytes([]byte(s))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return bs
+}
+
+// Encoding 是指定而非探测:用户明确说了编码就不要再去猜。
+// 指定错了不会报错,行为与「正则没匹配上」一致(整本落成一个未知标题章节);
+// 这里断言的是指定确实生效:同样的字节,换个指定结果就不同。
+func TestParseHonoursForcedEncoding(t *testing.T) {
+	src := "第一章 起\n正文A\n第二章 走\n正文B\n"
+	gb18030 := encodeWith(t, simplifiedchinese.GB18030.NewEncoder(), src)
+	gbk := encodeWith(t, simplifiedchinese.GBK.NewEncoder(), src)
+	big5 := encodeWith(t, traditionalchinese.Big5.NewEncoder(), src)
+
+	tests := []struct {
+		name     string
+		file     []byte
+		encoding string
+		want     int // 期望章节数
+	}{
+		{"留空自动探测 gb18030", gb18030, "", 2},
+		{"指定 gb18030", gb18030, "gb18030", 2},
+		{"指定 gbk", gbk, "gbk", 2},
+		{"big5 文件指定 big5", big5, "big5", 2},
+		// 指定成 utf-8 后不再探测,gbk 字节原样透传:标题匹配不上,整本落成一个章节
+		{"强行指定 utf-8", gbk, "utf-8", 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			book := writeBook(t, tt.file)
+			book.Encoding = tt.encoding
+			if err := Check(testCtx, book, "test"); err != nil {
+				t.Fatalf("Check 失败: %v", err)
+			}
+			if err := Parse(testCtx, book); err != nil {
+				t.Fatalf("Parse 失败: %v", err)
+			}
+			if len(book.SectionList) != tt.want {
+				t.Fatalf("章节数 = %d, 期望 %d: %v", len(book.SectionList), tt.want, titles(book.SectionList))
+			}
+			if tt.want == 2 && !strings.Contains(book.SectionList[0].Content, "正文A") {
+				t.Errorf("正文解码有误: %q", book.SectionList[0].Content)
+			}
+		})
+	}
+}
+
+// Check 就应当拒掉认不出的编码名:handleCover 可能要走网络请求,
+// 不该为一个拼错的参数先跑一次网络。Parse 单独调用时也要能拦住。
+func TestCheckRejectsUnknownEncodingName(t *testing.T) {
+	book := writeBook(t, []byte("第一章 起\n正文\n"))
+	book.Encoding = "gb-18030"
+	err := Check(testCtx, book, "test")
+	if err == nil || !strings.Contains(err.Error(), "不支持的文本编码") {
+		t.Fatalf("Check 应拦住拼错的编码名, 实际: %v", err)
+	}
+
+	skipCheck := writeBook(t, []byte("第一章 起\n正文\n"))
+	skipCheck.Encoding = "gb-18030"
+	err = Parse(testCtx, skipCheck)
+	if err == nil || !strings.Contains(err.Error(), "不支持的文本编码") {
+		t.Fatalf("Parse 应拦住拼错的编码名, 实际: %v", err)
 	}
 }
 

@@ -48,7 +48,7 @@ func validateInput(book *model.Book) error {
 	if !strings.HasSuffix(book.Filename, ".txt") {
 		return fmt.Errorf("%w: %s", model.ErrNotTxtFile, book.Filename)
 	}
-	return nil
+	return validateEncoding(book)
 }
 
 // parseBookInfoFromFilename 从文件名推断书名和作者,已显式指定的值不覆盖。

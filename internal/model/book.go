@@ -74,6 +74,7 @@ type Book struct {
 	Lang                  string    // 设置语言
 	Out                   string    // 输出文件名
 	Format                string    // 书籍格式
+	Encoding              string    // txt 编码,留空自动探测;支持 utf-8 / gb18030 / gbk / big5 等常见标签
 	SeparateChapterNumber bool      // 是否分离章节序号和标题样式
 	CustomCSS             string    // 用户自定义 CSS 内容
 	CustomCSSFile         string    // 用户自定义 CSS 文件路径,优先于 CustomCSS

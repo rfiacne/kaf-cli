@@ -70,7 +70,9 @@ func (s *ConverterService) RegisterTools(srv *server.MCPServer, version string) 
 			mcp.Description("章节匹配规则的正则表达式, 不填会自动识别常见章节名称, 例: 第.{1,8}章"),
 		),
 		mcp.WithString("format",
-			mcp.Description("输出格式: epub、mobi、azw3、all(全部格式)。默认epub"),
+			// 枚举无法表达组合值,所以 MCP 侧只接受单个格式;要同时产出多种用 all。
+			// 命令行与图形界面走同一份 flag 定义,可以用逗号组合。
+			mcp.Description("输出格式: epub、mobi、azw3、all(全部格式)。一次只能一个值,要多种选 all。默认epub"),
 			mcp.Enum("epub", "mobi", "azw3", "all"),
 		),
 		mcp.WithString("cover",

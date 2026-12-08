@@ -160,7 +160,7 @@ kaf-cli 还提供了 MCP (Model Context Protocol) 服务器版本，可集成到
 ## 常见问题
 
 ### 中文乱码
-kaf-cli 自动识别字符编码，无需手动处理。
+kaf-cli 自动识别字符编码，无需手动处理。如果输出仍是乱码，用 `-encoding` 强制指定，例如 `-encoding gb18030`（也可试 `gbk`、`big5`、`utf-8`）。
 
 ### 章节没有生成
 使用 `-match` 参数指定章节匹配规则，例如 `-match "第.{1,8}章"`。

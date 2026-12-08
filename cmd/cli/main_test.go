@@ -5,8 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/ystyle/kaf-cli/internal/model"
 )
 
 // TestMain 关掉 usage 停留:双击运行才需要等用户看屏幕,测试里等 10 秒毫无意义。
@@ -38,25 +36,10 @@ func writeTxt(t *testing.T) string {
 	return path
 }
 
-// 这些用例覆盖的是命令行参数解析与退出码,这两处历史上出过
+// 这些用例覆盖的是退出码,这两处历史上出过
 // "参数被静默忽略" 和 "失败也返回 0" 的问题。
-
-// 拼写修正后旧参数名必须继续可用:用户的命令、脚本和 Agent Skill 里已经写了旧名。
-func TestUnknownTitleFlagAcceptsBothSpellings(t *testing.T) {
-	for _, name := range []string{"-unknown-title", "-unknow-title"} {
-		book, err := model.NewBookSimple("")
-		if err != nil {
-			t.Fatal(err)
-		}
-		fs := newBookFlags(book)
-		if err := fs.Parse([]string{name, "自定义正文"}); err != nil {
-			t.Fatalf("%s 解析失败: %v", name, err)
-		}
-		if book.UnknownTitle != "自定义正文" {
-			t.Errorf("%s 没作用到 UnknownTitle, 实际 %q", name, book.UnknownTitle)
-		}
-	}
-}
+// 参数名本身的契约(包含 -unknow-title 旧拼写别名)已随参数定义下沉到库,
+// 由 flags_test.go 的 TestNewBookFlagsNameList 与 TestNewBookFlagsKeepsDeprecatedAlias 守。
 
 func TestRunMissingFilename(t *testing.T) {
 	pinEnv(t)

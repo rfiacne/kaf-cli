@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/ystyle/kaf-cli/internal/model"
@@ -74,12 +75,11 @@ func (d *Dispatcher) Convert(ctx context.Context) error {
 	start := time.Now()
 	p.Println()
 
-	isEpub, isMobi, isAzw3 := formatsToBuild(book.Format)
+	wantEpub, isMobi, isAzw3 := formatsToBuild(book.Format)
 	kindlegen := lookKindlegen()
-	// 只要 mobi 且没有 kindlegen 时用第三方库直接生成,不必先产出 epub。
-	if book.Format == "mobi" && kindlegen == "" {
-		isEpub = false
-	}
+	// kindlegen 是从 epub 转 mobi 的:要 mobi 且有 kindlegen 时,即使没点名 epub
+	// 也得先产出它。没有 kindlegen 时由第三方库直接生成 mobi,不需要 epub。
+	isEpub := wantEpub || (isMobi && kindlegen != "")
 
 	var errs []error
 
@@ -120,17 +120,25 @@ func (d *Dispatcher) Convert(ctx context.Context) error {
 	return nil
 }
 
-// formatsToBuild 返回指定格式需要产出的文件类型:epub、mobi、azw3。
-// 未知取值按 all 处理,与历史行为一致。
+// formatsToBuild 返回用户点名要产出的格式:epub、mobi、azw3。
+//
+// 取值是逗号分隔的格式名,空格与认不出的名字忽略。mobi 不顺带要 epub,
+// 要不要额外产出 epub 取决于有没有 kindlegen,那由 Convert 判断。
+// 一个名字都认不出来时按 all 处理,与历史行为一致。
 func formatsToBuild(format string) (buildEpub, buildMobi, buildAzw3 bool) {
-	switch format {
-	case "epub":
-		return true, false, false
-	case "mobi":
-		return true, true, false
-	case "azw3":
-		return false, false, true
-	default:
+	for _, name := range strings.Split(format, ",") {
+		switch strings.TrimSpace(name) {
+		case "epub":
+			buildEpub = true
+		case "mobi":
+			buildMobi = true
+		case "azw3":
+			buildAzw3 = true
+		}
+	}
+	if !buildEpub && !buildMobi && !buildAzw3 {
 		return true, true, true
 	}
+
+	return buildEpub, buildMobi, buildAzw3
 }
