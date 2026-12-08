@@ -107,10 +107,10 @@ cd gui && go test ./... -count=1        # 现在是编译失败（缺字段与�
 - `cd gui && go mod tidy -diff` → 无 diff，两个 replace（`gui/go.mod:35`、`gui/go.mod:39`）都在。
   **这次没重现「tidy 会丢 replace」**，补补依然无害。
 - `golangci-lint run ./...`（沿根 `.golangci.yml`）→ No issues found。
-- README 加了「桌面 GUI」小节（`README.md:47`）。
+- README 加了「桌面 GUI」小节（`README.md:47`），带真实截图 `docs/images/gui-queue.png`（1180x752、25 KB）。
 - `just gate` 本身跑到最后一句才挂，挂在 `build` 这个坏目标（`stat cmd/ohmygo: directory not found`），
   前面的 fmt/vet/lint/test/vuln/tidy-check 全绿，根模块 13 个包全 ok。
-- 还缺：GUI 截图（README 现在没图）；`justfile:build` 修还是删；CI 要不要加 gui job。
+- 还缺：`justfile:build` 修还是删（已问，问题号 msg_56156b2c2b57）；CI 要不要加 gui job。
 
 ### 这次新踩的坑
 
@@ -131,12 +131,21 @@ cd gui && go test ./... -count=1        # 现在是编译失败（缺字段与�
   已洗回来。
 - `justfile` 在工作区是全 CRLF（HEAD 里是 LF），已洗回 LF。它没进 `.gitattributes` 的
   `eol=lf` 名单（无扩展名），只靠 `* text=auto`，所以下次检出可能又变 CRLF。
+- 截图四个坑，下次直接绕：
+  - `Start-Process -PassThru` 拿到的 `MainWindowHandle` 是 0——MyGo 的窗口不算 .NET 眼里的“主窗口”，
+    得用 `EnumWindows` + `GetWindowThreadProcessId` 按 pid 筛。
+  - `Add-Type` 生成的 P/Invoke 默认 `CharSet.Ansi`，`GetWindowTextW` 只回一个首字母（“kaf-cli” 变 “k”），
+    必须写 `[DllImport("user32.dll", CharSet = CharSet.Unicode)]`。
+  - 屏幕锁着时 `CopyFromScreen` 拍到的是锁屏界面（差点把用户锁屏图提交进仓库），不是我们的窗口。
+  - `PrintWindow(hwnd, hdc, 2)` 锁屏下也能把窗口内容画进 bitmap，但 alpha 通道全 0，
+    要逐字节刷成 255 才不致于变黑；另外窗口矩形底部有 8px 阴影黑边，要裁掉。
 
 ### 验证（实跑输出）
 
 - `cd gui && gofmt -l .` 空；`go vet ./...` 干净；`golangci-lint run ./...` No issues found；
   `go mod tidy -diff` 无 diff。
 - `cd gui && go test -race -count=1 ./...` → 39 passed；`-count=3` → 117 passed，0 race。
+- 截图不靠猜：拍的图用 `read` 看过内容（标题栏 kaf-cli、四个页签、空队列提示、底部进度条与按钮）才入库。
 - `just gate`：13 个包全 ok，govulncheck 0 漏洞，tidy-check 过；挂在 `build`（坏目标）。
 
 ### 已 commit / push（用户 17:08 直接下的令）
@@ -144,11 +153,12 @@ cd gui && go test ./... -count=1        # 现在是编译失败（缺字段与�
 - 两份提交已推到 `origin`（`https://github.com/rfiacne/kaf-cli.git`）的 `master`：
   - `689520e` feat: 转换流程开放成库 API，补 `-encoding` 与格式组合（核心库 + 测试 + README + skill 文档，15 个文件）。
   - `ff735dc` feat: 加桌面 GUI（`gui/` 子模块）（`gui/` 全部代码与测试 + `justfile` 四个 gui 目标 + `docs/plans/` 三份文档，33 个文件）。
-  - `4547a78..ff735dc master -> master`；没动 `upstream`（`ystyle/kaf-cli`）。
+  - `f2aa82e` docs: 进度文档记下两份提交与剩下的三个待决；其后还有一笔只改 README（插截图）
+  + `docs/images/gui-queue.png` + 本页的收尾提交，都在 `master` 顶上。
+  - push 只走 `git push origin master`（前一笔 `ff735dc..f2aa82e`，本次收尾再推一次）；`upstream`（`ystyle/kaf-cli`）没动。
 - 故意没入库的两个东西，等 owner 定：`kaf_cli.html`（UI 原型，设计文档里引用了它）、
   `.pi/settings.json`（本地 agent 配置，建议加进 `.gitignore`）。
-- P9 没干完的部分：README 里还缺 GUI 截图（要跑 `just gui-build` + 开一次真窗口）；
-  `justfile:build` 这个坏目标（gate 就是挂在它上面）修还是删；CI 要不要加 gui job。
+- P9 没干完的部分：`justfile:build` 这个坏目标（gate 就是挂在它上面）修还是删；CI 要不要加 gui job。
 - 顺手洗了 `justfile` 的行尾符：它在工作区是全 CRLF（HEAD 里是 LF），已改回 LF；
   根因是 `.gitattributes` 的 `eol=lf` 名单靠扩展名，无扩展名的 `justfile` 只吃到
   `* text=auto`，下次检出还会变回 CRLF（要治就补一行 `justfile text eol=lf`，等 owner 点头）。

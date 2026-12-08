@@ -48,6 +48,8 @@ npx skills add ystyle/kaf-cli
 
 不想记参数可以用桌面版:把 txt 拖进窗口, 填书名作者, 点「开始转换」。
 
+![kaf-cli 桌面版的转换队列页](docs/images/gui-queue.png)
+
 窗口分四页:
 
 | 页 | 做什么 |
