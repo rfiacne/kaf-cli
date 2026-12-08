@@ -37,5 +37,23 @@ cover:
 build:
   go build -trimpath -o dist/ohmygo ./cmd/ohmygo
 
+# The GUI (MyGo) is its own Go module under gui/, so the ./... targets above do
+# not reach it. It needs Go 1.27, which is why these are not part of gate / CI
+# (CI installs the Go version named by the root go.mod).
+
+# Run the GUI with live reload.
+gui-dev:
+  cd gui && go tool mygo dev
+
+# Package the desktop app into gui/build.
+gui-build:
+  cd gui && go tool mygo build
+
+gui-test:
+  cd gui && go test -race -shuffle=on ./...
+
+gui-lint:
+  cd gui && go vet ./... && golangci-lint run ./...
+
 # Everything CI runs, in order. Read-only: nothing is rewritten here.
 gate: fmt-check vet lint test vuln tidy-check build

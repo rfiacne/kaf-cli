@@ -1,0 +1,173 @@
+package main
+
+import (
+	"strconv"
+
+	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+// viewDesign 是第三页:封面与排版。这一页的每一项都是命令行上已有的参数,
+// 括号里标了对应的 flag,方便回命令行时用同一套设置。
+func (a *app) viewDesign() {
+	ui.Column().Style(panelStyle).Children(func() {
+		ui.Text("封面与排版").Style(sectionStyle)
+		ui.Text("这些参数决定 epub 的封面与样式表。行高、标题字号留空时交给阅读器自己决定。").Style(mutedStyle)
+		// 与第二章页一样:整页跟着选中项重建,字段各绑各的信号。
+		ui.DynamicOn(a.selected, func(it *queueItem) {
+			if it == nil {
+				a.defaultDesign()
+				return
+			}
+			ui.Row().Style(s.Grow(1), s.Gap(20)).Children(func() {
+				ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
+					a.designForm(it)
+				})
+				a.coverPreview(it)
+			})
+		})
+	})
+}
+
+// defaultDesign 是没选中书时的只读视图:摆出命令行不传参数时的实际取值。
+func (a *app) defaultDesign() {
+	ui.Text("先在「转换队列」里选中一本书。下面是不改任何排版参数时的默认值。").Style(mutedStyle)
+	book, err := baseBook("")
+	if err != nil {
+		// 参数表是内置的,走到这里只可能是环境问题,把原因说出来而不藏起来。
+		ui.Text("取不到命令行默认值:" + cleanError(err)).Style(mutedStyle)
+		return
+	}
+	for _, line := range []ruleLine{
+		{"封面 -cover", book.Cover + "(图片不存在就不用封面)"},
+		{"orly 主题色 -cover-orly-color", textOr(book.CoverOrlyColor, "随机")},
+		{"orly 图案 -cover-orly-idx", orlyIdxLabel(book.CoverOrlyIdx)},
+		{"标题对齐 -align", book.Align},
+		{"段落缩进 -indent", uintText(book.Indent)},
+		{"段落间距 -bottom", book.Bottom},
+		{"行高 -line-height", textOr(book.LineHeight, "不传,阅读器决定")},
+		{"标题字号 -title-size", textOr(book.TitleSize, "不传,默认 1.8rem")},
+	} {
+		ui.Text(line.label).Style(labelStyle)
+		ui.Text(line.value).Style(ruleStyle)
+	}
+}
+
+// designForm 是选中那本书的排版设置。
+func (a *app) designForm(it *queueItem) {
+	ui.Text("封面 -cover").Style(labelStyle)
+	ui.Select(it.cover, covers)
+	ui.Row().Style(s.Gap(10), s.Align(s.Center), s.PaddingY(4)).Children(func() {
+		ui.Button("选本地图片").OnClick(func() { a.pickCover(it) })
+		ui.Button("改用默认").OnClick(func() { it.coverFile.Set("") })
+		ui.Text(func() string {
+			if path := it.coverFile.Get(); path != "" {
+				return "已选:" + path
+			}
+			return "没用本地图片"
+		}).Style(s.FontSize(12), s.TextColor(s.Hex("#6b7280")))
+	})
+
+	ui.Text("orly 主题色 -cover-orly-color(1-16 或 #hex,留空随机)").Style(labelStyle)
+	ui.TextInput(it.orlyColor)
+	ui.Text("orly 图案 -cover-orly-idx").Style(labelStyle)
+	ui.Select(it.orlyIdx, orlyIdxs())
+
+	ui.Text("标题对齐 -align").Style(labelStyle)
+	ui.Select(it.align, aligns)
+	ui.Text("段落缩进字数 -indent").Style(labelStyle)
+	ui.Select(it.indent, indents())
+	ui.Text("段落间距 -bottom(可写 em、px)").Style(labelStyle)
+	ui.TextInput(it.bottom)
+	ui.Text("行高 -line-height(留空用 1.5rem)").Style(labelStyle)
+	ui.TextInput(it.lineHeight)
+	ui.Text("标题字号 -title-size(单位 rem,留空用 1.8)").Style(labelStyle)
+	ui.TextInput(it.titleSize)
+
+	ui.Text("自定义样式文件 -custom-css-file").Style(labelStyle)
+	ui.Row().Style(s.Gap(10), s.Align(s.Center), s.PaddingY(4)).Children(func() {
+		ui.Button("选 CSS 文件").OnClick(func() { a.pickCSS(it) })
+		ui.Button("清除").OnClick(func() { it.cssFile.Set("") })
+		ui.Text(func() string { return textOr(it.cssFile.Get(), "只用内置样式") }).
+			Style(s.FontSize(12), s.TextColor(s.Hex("#6b7280")))
+	})
+	ui.Text("样式文件会被原样追加到默认样式之后,优先级高于命令行里的 -custom-css。").
+		Style(s.FontSize(12), s.LineHeight(1.6), s.TextColor(s.Hex("#6b7280")))
+}
+
+// coverPreview 只是个示意卡片:看书名作者在对齐方式下摆得顺不顺眼。
+// 真的 orly 封面要联网生成,这里不提前拉网络。
+func (a *app) coverPreview(it *queueItem) {
+	ui.Dynamic(func() {
+		ui.Column().Style(coverCardStyle(it.align.Get())).Children(func() {
+			ui.Text(func() string { return textOr(it.bookname.Get(), "书名") }).
+				Style(s.FontSize(20), s.FontWeight(s.Bold), s.LineHeight(1.4))
+			ui.Text(func() string { return textOr(it.author.Get(), "作者") }).
+				Style(s.FontSize(13), s.Opacity(0.8))
+			ui.Divider()
+			ui.Text(func() string { return a.coverLine(it) }).
+				Style(s.FontSize(11), s.Opacity(0.75))
+		})
+	})
+}
+
+// coverLine 说一句封面最终会用什么,免得选了 orly 却看见一张假卡片。
+func (a *app) coverLine(it *queueItem) string {
+	if path := it.coverFile.Get(); path != "" {
+		return "封面:本地图片"
+	}
+	switch it.cover.Get() {
+	case coverOrly:
+		return "封面:转换时联网生成 orly 色卡"
+	case coverNone:
+		return "封面:不使用"
+	default:
+		return "封面:同目录 cover.png"
+	}
+}
+
+// coverCardStyle 按对齐方式摆卡片。三行字的位置就是 -align 的效果。
+func coverCardStyle(align string) s.Attr {
+	x := s.Start
+	switch align {
+	case "center":
+		x = s.Center
+	case "right":
+		x = s.End
+	}
+	return s.Of(s.Width(240), s.MaxHeight(320), s.Radius(10), s.BorderWidth(1),
+		s.BorderColor(s.Hex("#e5e7eb")), s.Background(s.Hex("#fafafa")),
+		s.Padding(18, 16), s.Gap(6), s.Justify(s.Center), s.Align(x))
+}
+
+// pickCover 选一张本地图片当封面。选了就以它为准,盖过下拉里的三种模式。
+func (a *app) pickCover(it *queueItem) {
+	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+		Parent:  mygo.FocusedWindow(),
+		Title:   "选择封面图片",
+		Filters: []mygo.FileFilter{{Name: "图片", Extensions: []string{"jpg", "jpeg", "png"}}},
+	})
+	if err != nil || len(paths) == 0 {
+		return // 用户按了取消,没什么可报的
+	}
+	it.coverFile.Set(paths[0])
+}
+
+// pickCSS 选一个自定义样式文件。
+func (a *app) pickCSS(it *queueItem) {
+	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+		Parent:  mygo.FocusedWindow(),
+		Title:   "选择 CSS 文件",
+		Filters: []mygo.FileFilter{{Name: "CSS", Extensions: []string{"css"}}},
+	})
+	if err != nil || len(paths) == 0 {
+		return
+	}
+	it.cssFile.Set(paths[0])
+}
+
+// uintText 把 -indent 这种数字参数写成给人看的文字。
+func uintText(n uint) string {
+	return strconv.FormatUint(uint64(n), 10)
+}

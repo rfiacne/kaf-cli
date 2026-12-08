@@ -1,0 +1,74 @@
+package main
+
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+// 规则正文很长(默认的正则尤其如此),得允许换行。
+var ruleStyle = s.Of(s.FontSize(12), s.Wrap(true), s.LineHeight(1.6),
+	s.TextColor(s.Hex("#374151")))
+
+// viewChapters 是第二页:章节正则与试解析。四格规则对应命令行的
+// -match / -vol-match / -exclude / -unknown,留空就用默认值。
+func (a *app) viewChapters() {
+	ui.Column().Style(panelStyle).Children(func() {
+		ui.Text("章节与正则").Style(sectionStyle)
+		ui.Text("改完规则点「试解析」看命中情况。试解析只读 txt 并列章节,不写文件。").Style(mutedStyle)
+		// 整页跟着选中项重建:四格规则各自绑自己的信号,改一格只重画那一格。
+		ui.DynamicOn(a.selected, func(it *queueItem) {
+			if it == nil {
+				a.defaultRuleTable()
+				return
+			}
+			a.chapterForm(it)
+		})
+	})
+}
+
+// defaultRuleTable 是没选中书时的只读视图:把默认规则摆出来,
+// 省得这一页空着,也让用户知道「不填」实际会用什么。
+func (a *app) defaultRuleTable() {
+	ui.Text("先在「转换队列」里选中一本书。下面是不改规则时实际生效的默认值。").Style(mutedStyle)
+	for _, line := range defaultRules() {
+		ui.Text(line.label).Style(labelStyle)
+		ui.Text(line.value).Style(ruleStyle)
+	}
+}
+
+// chapterForm 是选中那本书的规则编辑区。
+func (a *app) chapterForm(it *queueItem) {
+	ui.Text("章节标题正则 -match").Style(labelStyle)
+	ui.TextInput(it.match)
+	ui.Text("卷标题正则 -vol-match").Style(labelStyle)
+	ui.TextInput(it.volMatch)
+	ui.Text("排除正则 -exclude(匹配上的行不算章节)").Style(labelStyle)
+	ui.TextInput(it.exclude)
+	ui.Text("无标题章节的名字 -unknown").Style(labelStyle)
+	ui.TextInput(it.unknown)
+	ui.Text("章节序号与标题分开排版 -separate").Style(labelStyle)
+	ui.Checkbox(it.separate, "把「第一章」这类序号单独成段")
+
+	ui.Text("附加章节 -tips").Style(labelStyle)
+	ui.Checkbox(it.tips, "在书的首尾加入「制作说明」章节(命令行默认加)")
+
+	ui.Row().Style(s.Gap(10), s.Align(s.Center), s.PaddingY(8)).Children(func() {
+		ui.PrimaryButton("试解析").Disabled(func() bool { return it.parsing.Get() }).
+			OnClick(func() { go a.tryParse(it) })
+		ui.Text(func() string {
+			if it.parsing.Get() {
+				return "解析中…"
+			}
+			return textOr(it.parseResult.Get(), "还没试过")
+		}).Style(s.FontSize(13), s.TextColor(s.Hex("#111827")))
+	})
+
+	ui.Text("章节列表").Style(labelStyle)
+	ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.Radius(8), s.BorderWidth(1),
+		s.BorderColor(s.Hex("#e5e7eb")), s.Background(s.Hex("#fafafa")), s.Padding(10, 12)).
+		Children(func() {
+			ui.Text(func() string {
+				return textOr(it.parseList.Get(), "点「试解析」后,这里列出识别到的章节标题。")
+			}).Style(s.FontSize(12), s.LineHeight(1.7))
+		})
+}
