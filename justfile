@@ -33,13 +33,15 @@ cover:
   go test -race -covermode=atomic -coverprofile=coverage.out ./...
   go tool cover -func=coverage.out
 
-# Adjust ./cmd/ohmygo to the actual main package path.
+# Build the CLI into dist/ (git-ignored). The recipe used to point at
+# ./cmd/ohmygo, left over from the scaffold, a directory that never existed.
 build:
-  go build -trimpath -o dist/ohmygo ./cmd/ohmygo
+  go build -trimpath -o dist/kaf-cli ./cmd/cli
 
 # The GUI (MyGo) is its own Go module under gui/, so the ./... targets above do
-# not reach it. It needs Go 1.27, which is why these are not part of gate / CI
-# (CI installs the Go version named by the root go.mod).
+# not reach it, and it needs Go 1.27 while the root module names an older one.
+# That is why these four are not part of gate; CI runs them in a separate job
+# that installs the Go version named by gui/go.mod.
 
 # Run the GUI with live reload.
 gui-dev:
@@ -55,5 +57,6 @@ gui-test:
 gui-lint:
   cd gui && go vet ./... && golangci-lint run ./...
 
-# Everything CI runs, in order. Read-only: nothing is rewritten here.
+# Everything CI runs, in order. Nothing is rewritten except the last step:
+# build writes binaries into dist/, which .gitignore keeps out of the repo.
 gate: fmt-check vet lint test vuln tidy-check build

@@ -162,3 +162,104 @@ cd gui && go test ./... -count=1        # 现在是编译失败（缺字段与�
 - 顺手洗了 `justfile` 的行尾符：它在工作区是全 CRLF（HEAD 里是 LF），已改回 LF；
   根因是 `.gitattributes` 的 `eol=lf` 名单靠扩展名，无扩展名的 `justfile` 只吃到
   `* text=auto`，下次检出还会变回 CRLF（要治就补一行 `justfile text eol=lf`，等 owner 点头）。
+
+## 18:10 更新（owner 四问拍板：build 选 B / CI 加 gui job / `.gitattributes` 补行 / 清产物）
+
+### `justfile:build` 修好了（选 B）
+
+- `justfile:36-39`：`go build -trimpath -o dist/kaf-cli ./cmd/cli`（原来指向不存在的 `cmd/ohmygo`）。
+- `justfile:41-44` 与 `justfile:60-62` 两处注释跟着改准：gui 四个目标不进 `gate` 的真正理由是模块与 Go 版本不同；
+  `gate` 上面那句「Read-only」改成「除最后一步 `build` 会往 `dist/` 写二进制」。`gate` 的依赖表一个字没动。
+- `.gitignore` 补 `/dist/`（带前导斜杠，理由同上面那几行）。证据：`git check-ignore -v dist/kaf-cli` →
+  `.gitignore:20:/dist/	dist/kaf-cli`；`just build` 出 `dist/kaf-cli`（15.2 MB，PE32+，`--help` 打出真实 usage）；
+  跑完 `git status --porcelain` 不出现 `dist/`。
+- `just gate` 首次**整条全绿**：`GATE_EXIT=0`，12 个包 `ok`（最慢 `internal/utils` 81.4s、`lib` 74.5s）、
+  govulncheck「Your code is affected by 0 vulnerabilities」、`go mod tidy -diff` 无 diff、`build` 成功。
+
+### CI 加了 gui job（`.github/workflows/ci.yml:73-127`）
+
+- 写法照抄现有两个 job（`actions/checkout@v4` + `actions/setup-go@v5` + gofmt / tidy -diff / vet / build / test 分步），
+  只把 `go-version-file` 换成 `gui/go.mod`（1.27.4）；现有两个 job 一行没改。
+- `runs-on: windows-latest`，理由写在 yml 注释里：这个产品只出 Windows 包；测试只在 Windows 上实跑过，
+  ubuntu 上 mygo 走另一套后端（`gpu_linux.go`），没人跑过不能说它能过。
+  本地旁证：`gui` 下 `GOOS=linux go build ./...` 与 `GOOS=linux go vet ./...` 都 exit 0，
+  所以 linux 至少**能编译**，但「能编译」不等于测试能跑绿，没据此选 ubuntu。
+- 多一个 `gcc for -race` 预检步骤，理由实测过：`CGO_ENABLED=0 go test -race` 直接报
+  `go: -race requires cgo; enable cgo by setting CGO_ENABLED=1`——Windows 上 `-race` 需要 C 编译器。
+  GitHub 的 windows-2025 / windows-2022 镜像 readme 的 Tools 列表里有 gcc 15.2.0 / 14.2.0
+  （<https://raw.githubusercontent.com/actions/runner-images/main/images/windows/Windows2025-Readme.md>），
+  但同一页又写「MSYS2 ... not added to PATH」，这两句之间的缝隙只能靠第一次 CI 跑出来。
+- **本地实跑验证过**（都在 `cd gui` 下）：`gofmt -l .` 空、`go vet ./...` 干净、`go build -trimpath ./...` exit 0、
+  `go test -race -count=1 ./...` 39 passed、`golangci-lint run ./...` No issues found、`go mod tidy -diff` 无 diff。
+  另外 `gui/` 里从来没有 `mygo_windows_*.syso`（`ls *.syso` 无命中），所以本地这些命令的输入与 CI checkout 一致。
+- **没有被 CI 验证过**：这个 job 从没在 Actions 上跑过；windows runner 的会话能否满足 mygo 的 headless tester
+  （`tester.go` 写着 "runs a view without a window"，不需要真窗口，但 runner 上没验证）、字体与文本测量的平台差异、
+  runner 上 `gcc` 是否真在 PATH。第一次跑绿之前，别把它当成可用门禁。
+
+### `.gitattributes` 补一行（`40-42`）
+
+`justfile  text eol=lf`。证据：`git check-attr text eol -- justfile` → `text: set` / `eol: lf`；
+`grep -qU $'\r' justfile` 仍然无 CR；`git diff --stat` 只有 4 行新增，没有整文件重写。
+
+### 顺手清的产物
+
+- 删 `gui/gui.exe`（27.9 MB，就是「owner 反复跑到旧构建」那个坑的同款）。临时构建一律 `-o build/` 或 `-o dist/`。
+- 删 `gui/gui`：我自己跑 `GOOS=linux go build ./...` 时留在模块根目录的 linux 可执行文件。
+- **没动**：仓库根的 `converter.test.exe`（15.6 MB）不是我这次产生的，来历不明，等 owner 定。
+  两者都被 `*.exe` 忽略，不会误提交。
+
+### `lint` 偶发失败一次，没能复现
+
+第一次 `just gate` 在 `lint` 这步挂：
+`level=error msg="Running error: context loading failed: no go files to analyze: running `go mod tidy` may solve the problem"`，
+exit 5。紧接着 `golangci-lint run ./...`、`just lint` ×2、以及照 just 的写法
+`bash -euo pipefail -c 'test -z "$(gofmt -l .)"; go vet ./...; golangci-lint run ./...'` 全是 0 issues，
+随后整条 `just gate` 全绿。原因没定位，先记着；CI 若也偶发，再查 golangci-lint 与 go build cache 的竞争。
+
+### `flags_test.go` 是什么（要回 owner 的话）
+
+不是 owner 的草稿，是这次核心库改动本该带的测试：它测 `kafcli.NewBookFlags`——这个函数是 `689520e` 才导出的
+（把 CLI 的 flag 定义收成一处，GUI 的命令预览据此拼命令行）。证据三条：
+`git log --diff-filter=A -- flags_test.go` → `689520e`；文件里的期望参数名列表（24 个，`align` … `title-size`）
+与 `kaf.go` 的 `NewBookFlags` 一一对应；测试注释写明了它守的是「参数名是 GUI 与 CLI 的契约，改名要三处同步」。
+所以不需要撤。之前被点名为「来历不明草稿」的是 `gui/convert_test.go` 那 2296 字节版本，跟这个文件无关。
+
+### 数据竞争修复：UI 线程规则（要派独立审查就看这节）
+
+改前两处竞争，都是「转换跑在后台 goroutine，却直接碰信号」：
+
+- `runQueue` 在后台调 `queueItem.bookOf()`（`gui/convert.go:163`），`bookOf` 要 `.Get()` 十几个信号
+  （`a.typ`、`a.match`、`a.lang`、`a.encoding` …）。`Signal.Get` 会动 MyGo 的反应式全局量
+  （`internal/reactive/owner.go:327` 写、`reactive.go:253` 与 `:277` 读写），与界面线程每帧的
+  `reactive.(*Owner).Run` 撞上，`-race` 报在 `gui/convert.go:163`。
+- 同一 goroutine 里 `Ring.appendLine`（`gui/view_console.go:54`）直接 `text.Set(...)` 写日志信号。
+- 另有字段竞争：`a.post` 由界面线程在 `view()` 里赋值，后台线程透过闭包读。
+
+改后跨线程只有一个入口 `app.onUI`：
+
+- 开工前在界面线程 `snapshotJobs()`（`gui/convert.go:313`）把整队抓成普通 `[]job`（`gui/convert.go:306`），
+  后台只读这些值，**连读信号都不许**。
+- 要回写界面一律 `onUI(func(){...})` → `ctx.Post`；`Ring` 多带 `onUI` 字段，拼字符串在锁内、
+  `text.Set` 交回主线程（`gui/view_console.go:29` 的 `push`）。
+- `a.post` 用 `postMu sync.RWMutex` 护住（`gui/state.go:96`），写只走 `setPost`。
+- 证据：`cd gui && go test -race -count=3 ./...` → 117 passed、0 race；`-count=1` → 39 passed；
+  `just gui-test`（`-race -shuffle=on`）ok 46.9s。
+  规则一句话：**后台线程对信号既不能写也不能读，要读就在界面线程先取好。**
+
+### `plan.md:72` 那条验收没做，是刻意的
+
+`plan.md:72` 写「`convert_test.go` 覆盖『日志行 → 阶段推进』的纯函数」。`gui/convert.go` 里没有这种函数
+（`stageFor|parseLine|stageFrom|advanceStage` 全仓无命中），也不该有：kaf-cli 的 `internal/progress.Printer`
+只有 `New/Nop/Printf/Println/Raw`，不输出百分比；GUI 的进度是拿 `done/total` 自己算的，
+`ui.ProgressBar` 吃 `*Signal[float64]`（`a.percent`）。为了凑验收去解析 kaf-cli 的日志措辞，等于把进度条
+绑在人家随时会改的文案上。进度条的正确性由 `convert_test.go` 里对 `a.percent.Get()` 的断言覆盖。
+
+### 这批新踩的坑
+
+- Python 的 **bytes 字面量不解析 `\uXXXX`**：`b"# \u65e0..."` 会把字面反斜杠写进文件（只给一句 SyntaxWarning），
+  差点污染 `.gitattributes`。写中文一律用 str + `.encode("utf-8")`。
+- Git Bash 控制台是 GBK，python 打印中文全是乱码，那是**控制台**的问题；要确认文件本体用 `read` 工具。
+- `GOOS=linux go build ./...` 会在模块根目录留下与模块同名的可执行文件（这次是 `gui/gui`）。
+  跨平台编译也要显式 `-o` 到临时目录。
+- `.gitignore` 与 `.gitattributes` 自己也是 CRLF（无扩展名，不在 `eol=lf` 名单里），改它们得按现有 CRLF 写；
+  `edit` 工具拿 LF 的 oldText 匹配不上。`* text=auto` 会把它规范化回索引里的 LF，所以 diff 只显示新增行。

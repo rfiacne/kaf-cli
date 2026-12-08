@@ -36,3 +36,7 @@ testdata/ text eol=lf
 *.azw3     binary
 *.zip      binary
 *.gz       binary
+
+# 无扩展名，不在上面的扩展名名单里，只能单独点名：
+# 否则 Windows 上检出会把它变成 CRLF，just 与 diff 都会跟着变。
+justfile  text eol=lf

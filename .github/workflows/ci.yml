@@ -69,3 +69,58 @@ jobs:
         with:
           version: v2.11
           args: --timeout=5m
+
+  # 桌面 GUI 是 gui/ 下的独立 Go module(界面引擎 MyGo),上面两个 job 的 ./... 碰不到它,
+  # 所以单独开一个: Go 版本按 gui/go.mod 而不是根 go.mod.
+  # runs-on 选 windows 而不是跟上面两个 job 一样用 ubuntu, 理由有两条:
+  #   1. 这个产品只出 Windows 包(see justfile:gui-build), 在 ubuntu 上跑它不覆盖任何真实场景;
+  #   2. 全部测试只在 Windows 上实跑过, ubuntu 上 mygo 走另一套后端(gpu_linux.go),
+  #      没跑过就没法说它能过。要改成 ubuntu 得先有人在 Linux 上把 just gui-test 跑绿。
+  gui:
+    name: GUI (gui module, Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          # gui/go.mod 要 go 1.27.4, 跟根模块不是一个版本
+          go-version-file: gui/go.mod
+          cache: true
+
+      # Windows 上 -race 必须走 cgo, 没 C 编译器直接报错退出(本地实测:
+      # "go: -race requires cgo; enable cgo by setting CGO_ENABLED=1").
+      # windows 镜像自带 gcc, 这一步只负责缺失时早失败、报得明白.
+      - name: gcc for -race
+        shell: bash
+        run: gcc --version | head -1
+
+      - name: gofmt
+        shell: bash
+        working-directory: gui
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "以下文件未格式化,请先执行 gofmt -w . :"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: go mod tidy
+        shell: bash
+        working-directory: gui
+        run: go mod tidy -diff
+
+      - name: go vet
+        shell: bash
+        working-directory: gui
+        run: go vet ./...
+
+      - name: build
+        shell: bash
+        working-directory: gui
+        run: go build -trimpath ./...
+
+      - name: test
+        shell: bash
+        working-directory: gui
+        run: go test -race -shuffle=on ./...
