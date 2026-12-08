@@ -332,3 +332,153 @@ func TestAddMobiCoverMissingFileBecomesError(t *testing.T) {
 		t.Error("封面缺失时应返回错误")
 	}
 }
+
+// callLog 记录每种格式有没有真的被调起,以及各自返回什么错误。
+type callLog struct {
+	calls []string
+}
+
+func (l *callLog) record(name string) { l.calls = append(l.calls, name) }
+
+func (l *callLog) called(name string) bool {
+	for _, c := range l.calls {
+		if c == name {
+			return true
+		}
+	}
+	return false
+}
+
+func (l *callLog) fn(name string, err error) func(context.Context, model.Book) error {
+	return func(context.Context, model.Book) error {
+		l.record(name)
+		return err
+	}
+}
+
+// 单个格式失败不能中断其余格式,而且每个失败都要出现在最终错误里。
+// 这就是 README 里"至少一个格式转换失败 -> 退出码 1"的依据。
+func TestDispatcherCollectsEveryFailureAndKeepsGoing(t *testing.T) {
+	log := &callLog{}
+	book := buildBook(t, "all")
+	d := &Dispatcher{
+		Book:          book,
+		buildEpub:     log.fn("epub", errors.New("磁盘写不下")),
+		buildAzw3:     log.fn("azw3", errors.New("封面坏了")),
+		buildMobi:     log.fn("mobi", nil),
+		lookKindlegen: func() string { return "" },
+	}
+
+	err := d.Convert(testCtx)
+	if err == nil {
+		t.Fatal("有格式失败时必须返回错误")
+	}
+	if !log.called("mobi") {
+		t.Errorf("epub/azw3 失败后 mobi 仍应继续生成, 实际只调了 %v", log.calls)
+	}
+	msg := err.Error()
+	for _, want := range []string{"生成epub失败", "磁盘写不下", "生成azw3失败", "封面坏了"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("聚合错误缺少 %q: %v", want, msg)
+		}
+	}
+	if strings.Contains(msg, "mobi") {
+		t.Errorf("成功的格式不该出现在错误里: %v", msg)
+	}
+}
+
+// ctx 取消后不能再启动后续格式。epub 没有前置检查是因为它自己按章节检查取消,
+// 真正要卡住的是排在它后面的 azw3 和 mobi。
+func TestDispatcherStopsLaunchingFormatsAfterCancel(t *testing.T) {
+	log := &callLog{}
+	ctx, cancel := context.WithCancel(testCtx)
+	cancel()
+
+	book := buildBook(t, "all")
+	d := &Dispatcher{
+		Book:          book,
+		buildEpub:     log.fn("epub", nil),
+		buildAzw3:     log.fn("azw3", nil),
+		buildMobi:     log.fn("mobi", nil),
+		lookKindlegen: func() string { return "" },
+	}
+
+	if err := d.Convert(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("应返回取消错误, 实际 %v", err)
+	}
+	if log.called("azw3") || log.called("mobi") {
+		t.Errorf("取消后仍启动了后续格式: %v", log.calls)
+	}
+}
+
+// 有 kindlegen 时 mobi 由 epub 转换(质量最好),不该再由第三方库直接生成。
+func TestDispatcherPrefersKindlegenForMobi(t *testing.T) {
+	log := &callLog{}
+	var gotEpub, gotLang string
+	book := buildBook(t, "all")
+	book.Lang = "zh"
+
+	d := &Dispatcher{
+		Book:          book,
+		buildEpub:     log.fn("epub", nil),
+		buildAzw3:     log.fn("azw3", nil),
+		buildMobi:     log.fn("mobi", nil),
+		lookKindlegen: func() string { return "/somewhere/kindlegen" },
+		convertMobi: func(_ context.Context, epubPath, lang string, _ *progress.Printer) error {
+			gotEpub, gotLang = epubPath, lang
+			log.record("kindlegen")
+			return nil
+		},
+	}
+
+	if err := d.Convert(testCtx); err != nil {
+		t.Fatal(err)
+	}
+	if log.called("mobi") {
+		t.Error("有 kindlegen 时不应再由第三方库直接生成 mobi")
+	}
+	if gotEpub != book.Out+".epub" || gotLang != "zh" {
+		t.Errorf("传给 kindlegen 的参数不对: %s %s", gotEpub, gotLang)
+	}
+}
+
+// kindlegen 失败要如实报出去,不能只产 epub 就当成功。
+func TestDispatcherReportsKindlegenFailure(t *testing.T) {
+	log := &callLog{}
+	book := buildBook(t, "mobi")
+	d := &Dispatcher{
+		Book:          book,
+		buildEpub:     log.fn("epub", nil),
+		lookKindlegen: func() string { return "/somewhere/kindlegen" },
+		convertMobi: func(context.Context, string, string, *progress.Printer) error {
+			return errors.New("kindlegen 退出码 1")
+		},
+	}
+
+	err := d.Convert(testCtx)
+	if err == nil || !strings.Contains(err.Error(), "kindlegen 退出码 1") {
+		t.Errorf("kindlegen 失败应报错: %v", err)
+	}
+}
+
+// 只要 mobi 且没 kindlegen 时不产 epub,直接走第三方库。
+func TestDispatcherMobiWithoutKindlegenSkipsEpub(t *testing.T) {
+	log := &callLog{}
+	book := buildBook(t, "mobi")
+	d := &Dispatcher{
+		Book:          book,
+		buildEpub:     log.fn("epub", nil),
+		buildMobi:     log.fn("mobi", nil),
+		lookKindlegen: func() string { return "" },
+	}
+
+	if err := d.Convert(testCtx); err != nil {
+		t.Fatal(err)
+	}
+	if log.called("epub") {
+		t.Error("没 kindlegen 的纯 mobi 转换不该先产 epub")
+	}
+	if !log.called("mobi") {
+		t.Error("应由第三方库生成 mobi")
+	}
+}
