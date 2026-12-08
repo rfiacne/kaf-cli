@@ -1,8 +1,12 @@
 package kafcli_test
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
+	"encoding/xml"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +14,112 @@ import (
 
 	kafcli "github.com/ystyle/kaf-cli"
 )
+
+// 端到端钉住两条产物契约(都是阅读器和校验器真正在乎的):
+//  1. epub 里每个 XML 部件都必须是合法 XML。裸 & 会让严格解析器直接拒绝文件。
+//  2. 目录里的章节文本解码后必须等于原标题。标题被预先转义过、epub 库再生成目录时
+//     转一次,目录里就会出现 "A &amp; B" 这种显示乱码。
+func TestEpubPartsAreWellFormedAndTitlesRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "特殊符号书.txt")
+	content := strings.Join([]string{
+		"第一章 A & B <完>",
+		"正文里有 AT&T 和 Q&A。",
+		"第二章 普通章节",
+		"普通正文。",
+		"",
+	}, "\n")
+	if err := os.WriteFile(src, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	book, err := kafcli.NewSimpleBook(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	book.Cover = "none"
+	book.Out = filepath.Join(dir, "out")
+	book.Format = "epub"
+	if cerr := kafcli.Convert(context.Background(), book); cerr != nil {
+		t.Fatal(cerr)
+	}
+
+	f, err := os.Open(book.Out + ".epub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	stat, err := f.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	zr, err := zip.NewReader(f, stat.Size())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var tocTexts []string
+	checked := 0
+	for _, entry := range zr.File {
+		lower := strings.ToLower(entry.Name)
+		if !strings.HasSuffix(lower, ".xhtml") && !strings.HasSuffix(lower, ".opf") && !strings.HasSuffix(lower, ".ncx") {
+			continue
+		}
+		rc, err := entry.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, rerr := io.ReadAll(rc)
+		if cerr := rc.Close(); cerr != nil {
+			t.Error(cerr)
+		}
+		if rerr != nil {
+			t.Fatal(rerr)
+		}
+		checked++
+
+		// encoding/xml 会拒绝裸 &("invalid character entity"),
+		// 不需要另外自己扫字符。
+		dec := xml.NewDecoder(bytes.NewReader(raw))
+		inText := false
+		for {
+			tok, terr := dec.Token()
+			if errors.Is(terr, io.EOF) {
+				break
+			}
+			if terr != nil {
+				t.Errorf("%s 不是合法 XML: %v", entry.Name, terr)
+				break
+			}
+			switch el := tok.(type) {
+			case xml.StartElement:
+				inText = el.Name.Local == "text"
+			case xml.EndElement:
+				inText = false
+			case xml.CharData:
+				if inText && strings.TrimSpace(string(el)) != "" {
+					tocTexts = append(tocTexts, string(el))
+				}
+			}
+		}
+	}
+	if checked == 0 {
+		t.Fatal("epub 里没找到任何 XML 部件, 测试没起作用")
+	}
+
+	const want = "第一章 A & B <完>"
+	found := false
+	for _, text := range tocTexts {
+		if text == want {
+			found = true
+		}
+		if strings.Contains(text, "&amp;") || strings.Contains(text, "&lt;") {
+			t.Errorf("目录文本被二次转义, 阅读器里会显示乱码: %q", text)
+		}
+	}
+	if !found {
+		t.Errorf("目录里没找到原标题 %q, 实际目录项: %v", want, tocTexts)
+	}
+}
 
 // 这一层是给库调用方用的门面,单独测一遍:
 // 内部包重构时不能悄悄改掉对外行为。

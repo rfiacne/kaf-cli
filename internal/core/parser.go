@@ -122,13 +122,19 @@ func buildAllowedTagPattern(tags []string) string {
 	return strings.Join(parts, "|")
 }
 
-// sanitizeHTMLTags 处理一行文本里的 HTML 标签:
+// sanitizeHTMLTags 处理一行正文里的 HTML 标签:
 // 白名单内的标签原样保留,其余标签转义,避免正文里的 < > 破坏 epub 结构。
+// 同旽处理裸 &:epub 内部是 XHTML(XML),小说里的 Q&A、AT&T 不转义会让
+// 严格解析器直接拒绝整个部件,而宽容的阅读器照样打开,本地很容易看不出来。
 func sanitizeHTMLTags(line string) string {
-	// 快速检查:没有 < 符号时不进入正则流程。
-	if !strings.Contains(line, "<") {
+	// 快速检查:既没有 < 也没有 & 时不进入正则流程。
+	if !strings.ContainsAny(line, "<&") {
 		return line
 	}
+
+	// 顺序不能颠倒:必须先转义正文里原有的裸 &,
+	// 再让标签处理去产生 &lt; 这类新实体,否则会被二次转义成 &amp;lt;。
+	line = escapeBareAmpersands(line)
 
 	matches := allowedTagReg.FindAllStringIndex(line, -1)
 	if len(matches) == 0 {
@@ -150,6 +156,85 @@ func sanitizeHTMLTags(line string) string {
 func escapeTags(s string) string {
 	s = strings.ReplaceAll(s, "<", "&lt;")
 	return strings.ReplaceAll(s, ">", "&gt;")
+}
+
+// escapeBareAmpersands 把不构成实体引用的 & 转成 &amp;,
+// 已有的 &amp; &#39; &#x27; 这类实体原样保留(不能变成 &amp;amp;)。
+//
+// 用手写扫描而不是正则:RE2 不支持后行断言,而"后面跟的是不是实体"
+// 本来就要看到完整结构才能判断。
+func escapeBareAmpersands(s string) string {
+	if !strings.Contains(s, "&") {
+		return s
+	}
+	var result strings.Builder
+	result.Grow(len(s) + 16)
+	for i := 0; i < len(s); {
+		if s[i] != '&' {
+			result.WriteByte(s[i])
+			i++
+			continue
+		}
+		if end := entityEnd(s, i); end > 0 {
+			result.WriteString(s[i:end])
+			i = end
+			continue
+		}
+		result.WriteString("&amp;")
+		i++
+	}
+	return result.String()
+}
+
+// entityEnd 返回从 s[i](必须是 '&')开始的完整实体引用的结束位置;
+// 不是合法实体时返回 -1。支持 &#123;、&#x1F; 和 &name; 三种形式,都必须以 ; 结尾。
+func entityEnd(s string, i int) int {
+	j := i + 1
+	if j >= len(s) {
+		return -1
+	}
+	if s[j] == '#' {
+		j++
+		hex := j < len(s) && (s[j] == 'x' || s[j] == 'X')
+		if hex {
+			j++
+		}
+		digits := j
+		for j < len(s) && isHexOrDecDigit(s[j], hex) {
+			j++
+		}
+		if j == digits || j >= len(s) || s[j] != ';' {
+			return -1
+		}
+		return j + 1
+	}
+	start := j
+	for j < len(s) && isNameByte(s[j], j > start) {
+		j++
+	}
+	if j == start || j >= len(s) || s[j] != ';' {
+		return -1
+	}
+	return j + 1
+}
+
+func isHexOrDecDigit(b byte, hex bool) bool {
+	if b >= '0' && b <= '9' {
+		return true
+	}
+	if !hex {
+		return false
+	}
+	lower := b | 0x20
+	return lower >= 'a' && lower <= 'f'
+}
+
+// isNameByte 判断实体名的一部分:首字符必须是字母,后续允许字母和数字。
+func isNameByte(b byte, notFirst bool) bool {
+	if (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') {
+		return true
+	}
+	return notFirst && b >= '0' && b <= '9'
 }
 
 // ErrNothingParsed 表示整本读下来既没有章节也没有正文。
@@ -215,7 +300,7 @@ func Parse(ctx context.Context, book *model.Book) (err error) {
 				return fmt.Errorf("读取文件出错: %w", readErr)
 			}
 			if line = strings.TrimSpace(line); line != "" {
-				utils.AddPart(&content, line)
+				utils.AddPart(&content, sanitizeHTMLTags(line))
 			}
 			// 最后一章统一在循环外收尾,否则这里追加一次、
 			// 下面又追加一次,末章会被写两遍。
@@ -223,11 +308,15 @@ func Parse(ctx context.Context, book *model.Book) (err error) {
 		}
 
 		line = strings.TrimSpace(line)
-		// 智能处理 HTML 标签:保留 epub 支持的标签,转义其他标签
-		line = sanitizeHTMLTags(line)
 		if line == "" {
 			continue
 		}
+
+		// 标题保持原文、不提前转义:它除了拼进正文 HTML,还要作为 epub 目录
+		// (nav.xhtml/toc.ncx/package.opf)的文本来源,而目录由生成方再转义一次;
+		// 在这里转义会让目录里出现 &amp;lt; 这种显示乱码。
+		// 转义下推到各拼接 HTML 的地方(converter.escapeHTMLText)。
+		// 正文没有第二个用途,读入时就转义完。
 
 		// 处理标题(优先匹配卷)
 		if utf8.RuneCountInString(line) <= int(book.Max) {
@@ -250,7 +339,7 @@ func Parse(ctx context.Context, book *model.Book) (err error) {
 				continue
 			}
 		}
-		utils.AddPart(&content, line)
+		utils.AddPart(&content, sanitizeHTMLTags(line))
 	}
 
 	// 文件结尾:把最后一章写进去。空文件不产生空章节。

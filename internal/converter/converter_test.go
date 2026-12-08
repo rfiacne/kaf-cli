@@ -17,6 +17,55 @@ import (
 // testCtx 是各个测试用的背景 context。
 var testCtx = context.Background()
 
+// 标题拼进 HTML 时必须转义:标题里的裸 & 会产出不合法的 XHTML,
+// 严格解析器会直接拒绝整个章节文件,而宽容的阅读器照样打开,本地很容易看不见。
+func TestEpubWrapTitleEscapesTitleForHTML(t *testing.T) {
+	for _, separateNumber := range []bool{false, true} {
+		got := NewEpubConverter().wrapTitle("第一章 Q&A <完>", "<p>正文</p>", separateNumber, false)
+		if !strings.Contains(got, "Q&amp;A") || !strings.Contains(got, "&lt;完&gt;") {
+			t.Errorf("separateNumber=%v 时标题未转义: %q", separateNumber, got)
+		}
+		if strings.Contains(got, "Q&A") || strings.Contains(got, "<完>") {
+			t.Errorf("separateNumber=%v 时 HTML 里留下未转义字符: %q", separateNumber, got)
+		}
+	}
+}
+
+// 卷标题走的是另一条拼接分支,同样要转义。
+func TestEpubWrapVolumeTitleEscapesTitle(t *testing.T) {
+	got := NewEpubConverter().wrapTitle("第一卷 A & B", "", false, true)
+	if !strings.Contains(got, "A &amp; B") {
+		t.Errorf("卷标题未转义: %q", got)
+	}
+}
+
+// azw3 自己拼标题标签,同样不能漏。
+func TestAzw3WrapTitleEscapesTitleForHTML(t *testing.T) {
+	got := wrapTitle("<h3>", "第一章 Q&A <完>", "<p>正文</p>")
+	if !strings.Contains(got, "Q&amp;A") || !strings.Contains(got, "&lt;完&gt;") {
+		t.Errorf("azw3 标题未转义: %q", got)
+	}
+	if strings.Contains(got, "Q&A") || strings.Contains(got, "<完>") {
+		t.Errorf("azw3 HTML 里留下未转义字符: %q", got)
+	}
+}
+
+// 第三方 mobi 库用 panic 代替返回错误,不收敛就会杀掉命令行或 mcp 服务进程。
+// 真实写盘失败要撑满磁盘才能触发,不可复现,所以只测收敛机制本身。
+func TestPanicToErrorTurnsPanicIntoError(t *testing.T) {
+	if err := panicToError("空操作", func() {}); err != nil {
+		t.Errorf("正常路径不该产生错误: %v", err)
+	}
+
+	err := panicToError("写入mobi失败", func() { panic("disk full") })
+	if err == nil {
+		t.Fatal("panic 必须变成 error")
+	}
+	if !strings.Contains(err.Error(), "写入mobi失败") || !strings.Contains(err.Error(), "disk full") {
+		t.Errorf("错误应保留操作名和原始 panic 信息: %v", err)
+	}
+}
+
 func TestFormatsToBuild(t *testing.T) {
 	tests := []struct {
 		format          string

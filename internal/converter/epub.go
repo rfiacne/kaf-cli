@@ -40,7 +40,7 @@ func (convert EpubConverter) wrapTitle(title, content string, separateNumber, is
 	if isVolume {
 		// 卷名使用专门的样式
 		buff.WriteString(convert.HTMLVolumeStart)
-		buff.WriteString(title)
+		buff.WriteString(escapeHTMLText(title))
 		buff.WriteString(convert.HTMLVolumeEnd)
 		buff.WriteString(content)
 		return buff.String()
@@ -53,20 +53,20 @@ func (convert EpubConverter) wrapTitle(title, content string, separateNumber, is
 		if number != "" {
 			// 有序号,将序号和标题分开显示
 			buff.WriteString(`<span class="chapter-number">`)
-			buff.WriteString(number)
+			buff.WriteString(escapeHTMLText(number))
 			buff.WriteString(`</span>`)
 			if text != "" {
-				buff.WriteString(text)
+				buff.WriteString(escapeHTMLText(text))
 			}
 		} else {
 			// 无序号,直接显示标题
-			buff.WriteString(title)
+			buff.WriteString(escapeHTMLText(title))
 		}
 		buff.WriteString(convert.HTMLTitleEnd)
 	} else {
 		// 不分离,直接显示标题
 		buff.WriteString(convert.HTMLTitleStart)
-		buff.WriteString(title)
+		buff.WriteString(escapeHTMLText(title))
 		buff.WriteString(convert.HTMLTitleEnd)
 	}
 	buff.WriteString(content)

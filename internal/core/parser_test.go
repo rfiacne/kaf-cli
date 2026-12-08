@@ -79,6 +79,23 @@ func TestParseAcceptsTitleOnlyBook(t *testing.T) {
 	}
 }
 
+// 标题必须保持原文:它同时是 epub 目录(nav.xhtml/toc.ncx/package.opf)的文本来源,
+// 那些部件由生成方再转义一次,解析阶段提前转义会在目录里显示成 &lt; 这种乱码。
+// 转义应该发生在各自拼接 HTML 的地方,而不是存在模型里。
+func TestParseKeepsTitleRaw(t *testing.T) {
+	sections := parseContent(t, "第一章 A & B <完>\n正文\n第二章 普通\n正文\n")
+	if len(sections) != 2 {
+		t.Fatalf("章节数 = %d, 期望 2", len(sections))
+	}
+	if sections[0].Title != "第一章 A & B <完>" {
+		t.Errorf("标题应保持原文, 实际 %q", sections[0].Title)
+	}
+	// 正文仍要走白名单转义,不然 <完> 会破坏 XHTML。
+	if !strings.Contains(sections[0].Content, "正文") {
+		t.Errorf("正文丢失: %q", sections[0].Content)
+	}
+}
+
 func TestParseChapters(t *testing.T) {
 	sections := parseContent(t, "第一章 起\n正文A\n第二章 走\n正文B\n")
 	if len(sections) != 2 {
@@ -283,6 +300,17 @@ func TestSanitizeHTMLTags(t *testing.T) {
 		{"白名单自闭合写法保留", `<br/>换行`, `<br/>换行`},
 		{"非白名单标签转义", `<script>alert(1)</script>`, "&lt;script&gt;alert(1)&lt;/script&gt;"},
 		{"裸尖括号转义", "a < b > c", "a &lt; b &gt; c"},
+		// epub 内部是 XHTML(XML):裸 & 会让严格解析器拒绝整个文件。
+		// 小说里 Q&A、AT&T 很常见,而且这类行常常一个 < 都没有,很容易漏。
+		{"裸 and 转义", "Q&A", "Q&amp;A"},
+		{"多个裸 and", "AT&T 与 Q&A", "AT&amp;T 与 Q&amp;A"},
+		{"已有实体不二次转义", "A &amp; B", "A &amp; B"},
+		{"数字实体保留", "A&#39;B", "A&#39;B"},
+		{"十六进制实体保留", "A&#x27;B", "A&#x27;B"},
+		{"不完整实体要转义", "A&amp", "A&amp;amp"},
+		{"与白名单标签混合", "<b>Q&A</b>", "<b>Q&amp;A</b>"},
+		// 回归:标签转义产出的 &lt; 不能再被转成 &amp;lt;。
+		{"转义产物不被二次转义", "a < b", "a &lt; b"},
 		{"混合场景", `<b>粗</b><script>x</script>`, `<b>粗</b>&lt;script&gt;x&lt;/script&gt;`},
 	}
 	for _, tt := range tests {

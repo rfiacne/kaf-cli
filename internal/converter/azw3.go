@@ -29,10 +29,12 @@ type Azw3Converter struct{}
 func NewAzw3Converter() *Azw3Converter { return &Azw3Converter{} }
 
 // wrapTitle 生成一个章节的正文:标题标签(已套用样式) + 标题 + 内容。
+// 标题要转义:这里直接拼 HTML。mobi.Chapter.Title 那个字段只进目录标签,
+// 保持原文,两边各取所需。
 func wrapTitle(titleTag, title, content string) string {
 	var buff bytes.Buffer
 	buff.WriteString(titleTag)
-	buff.WriteString(title)
+	buff.WriteString(escapeHTMLText(title))
 	buff.WriteString(azw3TitleEnd)
 	buff.WriteString(content)
 	return buff.String()
