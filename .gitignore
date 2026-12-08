@@ -16,5 +16,5 @@ samples
 /cli
 /mcp
 /main
-# justfile:build 的产物目录，同样带前导斜杣。
+# justfile:build 的产物目录，同样带前导斜杠。
 /dist/

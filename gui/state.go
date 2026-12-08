@@ -48,6 +48,9 @@ type queueItem struct {
 	parsing     *ui.Signal[bool]
 	parseResult *ui.Signal[string]
 	parseList   *ui.Signal[string]
+	// parseToken 是这一行最近一次试解析的编号,只在界面线程读写:后台回来的
+	// 结果靠它对号,对不上说明这一行被删过又加了回来,已经是另一本书(见 finishParse)。
+	parseToken int
 
 	// 封面与排版。cover 与 coverFile 二者取一:选了本地图片就以图片为准。
 	cover      *ui.Signal[string]
@@ -73,6 +76,8 @@ type app struct {
 	rev *ui.Signal[int]
 	// sel 是选中项的 key,即 txt 的绝对路径。空串表示没有选中。
 	sel *ui.Signal[string]
+	// parseSeq 是试解析的发票号:点一次加一,只在界面线程动 (startParse)。
+	parseSeq int
 
 	// running 与 cancel 管「开始转换」那一个后台任务。用信号而不是 atomic.Bool:
 	// 底栏两个按钮的 Disabled 要跟着它变,普通原子量 MyGo 跟踪不到。
@@ -95,7 +100,9 @@ type app struct {
 	// 转换线程会透过 onUI 读它,界面线程搭页面时写它,所以读写都过 postMu。
 	postMu sync.RWMutex
 	post   func(func())
-	// ctx 是开窗时那个界面上下文,弹提示要用它 (ui.Context.Toast)。和 post 一起抓。
+	// ctx 是开窗时那个界面上下文,弹提示要用它 (ui.Context.Toast)。写它的只有
+	// 界面线程,读它的却可能是后台投递回来的闭包,所以它和 post 同进一把锁,
+	// 取的时候一律走 toastCtx。
 	ctx *ui.Context
 	// store 读写「新书默认用什么」那份设置 (见 prefs.go)。nil 表示不持久化,
 	// 单元测试都走这条路,免得往用户的 %AppData% 里写东西。
@@ -390,11 +397,19 @@ func (a *app) onUI(fn func()) {
 	post(fn)
 }
 
-// setPost 记住往哪个窗口投递改动,由界面线程在搭页面时调。
-func (a *app) setPost(post func(func())) {
+// setPost 记住往哪个窗口投递改动、用哪个上下文弹提示,由界面线程在搭页面时调。
+func (a *app) setPost(post func(func()), ctx *ui.Context) {
 	a.postMu.Lock()
 	a.post = post
+	a.ctx = ctx
 	a.postMu.Unlock()
+}
+
+// toastCtx 取那个界面上下文;没开窗返回 nil,调用方就不弹提示。
+func (a *app) toastCtx() *ui.Context {
+	a.postMu.RLock()
+	defer a.postMu.RUnlock()
+	return a.ctx
 }
 
 // markRunning / succeed / fail 改这一项的状态。它们只动信号,调用方负责

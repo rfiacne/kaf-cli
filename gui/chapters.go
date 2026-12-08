@@ -8,34 +8,67 @@ import (
 	kafcli "github.com/ystyle/kaf-cli"
 )
 
-// tryParse 用页面上当前的规则把 txt 解一遍,只列章节,不写任何文件。
-// 同步执行:解析本身是本地读文件加正则,快的多;异步反而要在测试里等。
-// 点击处自己起协程,免得当着界面的面跑。
-func (a *app) tryParse(it *queueItem) {
+// startParse 用页面上当前的规则把 txt 解一遍,只列章节,不写任何文件。
+//
+// 界面线程只做到「把要用的东西快照成普通值 + 起协程」:bookOf 要读十几个信号,
+// 而后台一次 Get / Set 都不能做(原因见 convert.go 的 job 与 state.go 的 onUI)。
+// 结果也不写回调用方递进来的指针,而是带着 txt 路径回到界面线程按路径重新
+// 定位,所以解析中途删行、清空、拖序都不会把结果串到别的书上——那条指针在
+// removeAt 之后会指向被挪进来的另一本书。
+func (a *app) startParse(it *queueItem) {
 	if it.parsing.Get() {
 		return
 	}
-	it.parsing.Set(true)
-	defer it.parsing.Set(false)
-
-	it.parseList.Set("")
+	// 下面几行必须在开后台之前做完:读信号、认这一次的编号。
 	book, ok := it.bookOf()
+	onUI := a.onUI
+	// token 认的是「这一行的这一次解析」。删掉再加回来的是另一本书,它会拿到
+	// 新 token,旧结果回来就对不上,丢掉。
+	a.parseSeq++
+	it.parseToken = a.parseSeq
+	path, token := it.path, it.parseToken
+
+	it.parsing.Set(true)
+	it.parseList.Set("")
+
+	go func() {
+		result, list := parseOutcome(ok, book)
+		onUI(func() { a.finishParse(path, token, result, list) })
+	}()
+}
+
+// parseOutcome 是后台那一步:读文件、跑正则、拼成人话。参数与返回值全是普通
+// 值,它不碰信号也不碰 app,所以能安全地跑在别的线程上。
+func parseOutcome(ok bool, book kafcli.Book) (result, list string) {
 	if !ok {
-		it.parseResult.Set("这个 txt 读不到了,可能已被移走或改名")
-		return
+		return "这个 txt 读不到了,可能已被移走或改名", ""
 	}
 	sections, err := kafcli.Preview(context.Background(), &book)
 	if err != nil {
-		it.parseResult.Set("解析失败:" + cleanError(err))
-		return
+		return "解析失败:" + cleanError(err), ""
 	}
 	titles := flattenTitles(sections)
 	if len(titles) == 0 {
-		it.parseResult.Set("一章都没匹配上,把正则放宽一点")
+		return "一章都没匹配上,把正则放宽一点", ""
+	}
+	return fmt.Sprintf("%d 章", len(titles)), numberLines(titles)
+}
+
+// finishParse 在界面线程把结果落到那一行。按路径重新定位:定位不到(行被删了
+// 或队列被清空)就丢弃;token 对不上(删掉后又加回来,已经是另一本书的另一次
+// 解析)也丢弃。
+func (a *app) finishParse(path string, token int, result, list string) {
+	i := a.find(path)
+	if i < 0 {
 		return
 	}
-	it.parseResult.Set(fmt.Sprintf("%d 章", len(titles)))
-	it.parseList.Set(numberLines(titles))
+	it := &a.items[i]
+	if it.parseToken != token {
+		return
+	}
+	it.parsing.Set(false)
+	it.parseResult.Set(result)
+	it.parseList.Set(list)
 }
 
 // ruleLine 是一条规则的标签与值。

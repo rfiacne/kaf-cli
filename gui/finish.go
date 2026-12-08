@@ -63,7 +63,9 @@ func productAt(out string) finishTarget {
 // onUI 顺手调。没开窗口的地方(单元测试)什么都不做——成败已经写在底栏和
 // 日志里了。
 func (a *app) finishToast(ok, failed int, target finishTarget) {
-	if a.ctx == nil {
+	// 弹提示得用开窗时那个界面上下文,它跟 post 同一条锁(见 state.go 的 toastCtx)。
+	ctx := a.toastCtx()
+	if ctx == nil {
 		return
 	}
 	toast := ui.Toast{
@@ -86,5 +88,5 @@ func (a *app) finishToast(ok, failed int, target finishTarget) {
 			}
 		}
 	}
-	a.ctx.AddToast(toast)
+	ctx.AddToast(toast)
 }

@@ -19,8 +19,7 @@ func (a *app) view() {
 	// 转换在后台线程跑,而 MyGo 的信号只能在主线程改:把上下文抓住,
 	// 后台的每一次状态改动都靠它送回主线程(ui.Context.Post 的文档就是这么说的)。
 	ctx := ui.Current()
-	a.setPost(ctx.Post)
-	a.ctx = ctx
+	a.setPost(ctx.Post, ctx)
 	ui.Column().Style(windowStyle).Children(func() {
 		ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
 			ui.Text("kaf-cli").Style(brandStyle)

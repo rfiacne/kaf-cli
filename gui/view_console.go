@@ -119,8 +119,8 @@ func (a *app) noticeLog(text string) {
 	if a.console != nil {
 		a.console.WriteString(text + "\n")
 	}
-	if a.ctx != nil {
-		a.ctx.Toast(text)
+	if ctx := a.toastCtx(); ctx != nil {
+		ctx.Toast(text)
 	}
 }
 

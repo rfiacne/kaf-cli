@@ -263,3 +263,82 @@ exit 5。紧接着 `golangci-lint run ./...`、`just lint` ×2、以及照 just 
   跨平台编译也要显式 `-o` 到临时目录。
 - `.gitignore` 与 `.gitattributes` 自己也是 CRLF（无扩展名，不在 `eol=lf` 名单里），改它们得按现有 CRLF 写；
   `edit` 工具拿 LF 的 oldText 匹配不上。`* text=auto` 会把它规范化回索引里的 LF，所以 diff 只显示新增行。
+
+### 12-08 18:45 更新：审查者指出的「试解析」数据竞争，已修 + 红→绿证据
+
+独立审查（dispatch:ctx_6bda70cc44a4）判「修完 1 项阻塞再 push」。阻塞项与两条顺手修都做完了。
+
+**改前谁在后台线程碰信号**：`gui/view_chapters.go` 的点击回调写成 `go a.tryParse(it)`，
+于是整个 `tryParse`（`gui/chapters.go`）跑在后台 goroutine 里，里面：
+
+- 读 `it.parsing.Get()` 当重入守卫；
+- 写 `it.parsing.Set(true)`、`it.parseList.Set("")`；
+- 经 `it.bookOf()` 读十几个信号（正则、`-max`、`-lang`、`-encoding`、字体、`coverFile`、`cssFile`…）；
+- 收尾写 `it.parseResult.Set` / `it.parseList.Set` / `defer it.parsing.Set(false)`。
+
+转换队列那条路早就收口了（`convert.go` 先快照成 `job`，改动一律经 `onUI` 回投），
+试解析是同一类违规里唯一漏网的一处。
+
+**后果不止是竞争**：后台攥着 `&a.items[i]`，而 `removeAt` 是
+`append(a.items[:i], a.items[i+1:]...)` 原地挪——被删那一行的指针接着就指向被挪进来的
+下一本书（`clear` 清空、`reorder` 移动同理）。结果会串行到别的行，下面第二条用例改前就炸在这里。
+
+**改后**（`gui/chapters.go:11-77`，按线程切三段）：
+
+- `startParse(it *queueItem)`：只在界面线程跑。`bookOf()` 快照成普通值、抓 `onUI`、发 token、
+  置 `parsing`，这些全在 `go` 之前做完；
+- `parseOutcome(ok bool, book kafcli.Book) (result, list string)`：纯函数，后台只跑它，
+  不碰信号也不碰 `app`；
+- `finishParse(path string, token int, result, list string)`：由 `onUI` 投回界面线程，
+  `a.find(path)` 定位不到就丢，`it.parseToken != token` 也丢。
+
+点击处改成 `a.startParse(it)`（不再 `go`）。跨线程的唯一入口仍是 `app.onUI` →
+`ui.Context.Post`（`gui/state.go`），没引入第二套机制。
+
+顺手修①：`a.ctx`（弹提示用的界面上下文）纳进 `postMu`——写它的是 `setPost`
+（`gui/view.go:22`），读它的可能是后台投递回来的闭包，取值一律走 `a.toastCtx()`
+（`gui/state.go:409`，用在 `gui/finish.go:67`、`gui/view_console.go:122`）。
+`gui/state.go` 原来那句「和 post 一起抓」的注释现在是真话了。
+顺手修②：`gui/chapters.go:11-13` 那句「同步执行……点击处自己起协程」正是这次越界的根源，已重写。
+顺手修③：`.gitignore` 注释错字「斜杣」→「斜杠」（规则本身没动）。
+
+**为什么选「后台不持 `*queueItem`」而不是给 remove/clear/reorder 加 running 守卫**：
+
+- 加守卫会咬用户：试解析只是一行的局部信息，却要为它锁住整条队列的删除/清空/拖动；
+- 快照 + 回投跟转换队列已有的写法同构（`convert.go` 的 `job` / `snapshotJobs`），不新增概念；
+- `queueItem` 没有专门的稳定 ID，但 `path` 本来就是它的自然键（`sel`、列表 key、`find` 都用它）。
+  同一路径「删掉又加回来」的歧义用 `parseToken`（`gui/state.go:53`，发票号 `parseSeq` `gui/state.go:80`）
+  消掉：新行拿到新 token，旧结果回来对不上就丢。
+
+**红→绿证据（顺序就是先红后绿）**：
+
+- 红（改前）`go test -race -count=1 -run 'TestTryParseStaysOnUIThread|TestRemoveRowWhileParsingDoesNotLeakResult' ./...`
+  → exit 1，`WARNING: DATA RACE` 出现 157 次。头一处原文：
+  `Read ... reactive.track() internal/reactive/reactive.go:277 ← (*Signal[bool]).Get() internal/reactive/signal.go:28 ← gui.(*app).tryParse() gui/chapters.go:15`
+  vs `Previous write ... reactive.Untrack() internal/reactive/reactive.go:691 ← ui.Untrack() ui/reactive.go:204 ← ui.checkboxLook.func1.2() ui/widgets.go:119 ← ui.(*Painter).paintSelf() ui/paint.go:738`。
+  串结果的断言同时炸：`view_chapters_test.go:199: 第 0 行(排在第二.txt)的解析结果 = "4 章",想要空:解析中途删掉的行,结果不该落到别的书上`。
+- 绿（改后）`go test -race -count=3 ./...` → `ok github.com/ystyle/kaf-cli/gui 45.170s`，`WARNING: DATA RACE` 0 次；
+  `-count=1 -v` 数到 41 个用例、0 失败，也就是 41×3 = 123 通过。
+  `gofmt -l .` 空、`go vet ./...` 干净、根 `just gate` `GATE_EXIT=0`（12 个包 + govulncheck 0 漏洞 + tidy 干净 + build 出 `dist/kaf-cli`）。
+
+**为什么原来的 `-race -count=3` 抓不到**：
+
+1. 老用例（`TestTryParseCountsChaptersWithoutWriting` 那三条）用 `newApp()` 直接调 `a.tryParse(it)`：
+   没有窗口、没有 tester、一帧都不推，竞争的另一方（画帧里的 `Untrack` / `paint`）压根不存在，
+   `-race` 只看见一个线程在动。
+2. 带窗口的用例（`convert_test.go` 那批）推帧时跑的是转换，没有真解析。
+   `-race` 要的是「后台写信号」和「界面画帧」在时间上真的重叠，旧测试里这两件事从没同时发生。
+
+所以补的两条必须带 `ui.NewTester` 且在解析在飞时持续 `tt.Advance`，否则等于没测。
+
+**新踩的坑**：
+
+- 点击闭包里那个「解析中」布尔量不能当断言：文件不存在这类解析快过一帧，`tt.Click` 自带的那一帧
+  就能把 `onUI` 投的闭包跑完，`parsing` 点完回来就已经灭了。`parseOnce` 因此不断言它亮着，
+  改由各用例断言自己的结果字符串（结果字符串只有真跑过才会出现，不会假通过）。
+- `removeAt` 是原地挪元素 ⇒ 任何长期持有的 `*queueItem` 都会串号。要么按 path 重定位，要么别持有。
+
+**又一个野 exe 的来源（这次是我自己踩的）**：在 `gui/` 里跑 `go build ./...`——只有一个主包时
+go 会把可执行文件写在模块根，也就是 `gui/gui.exe`。它被 `.gitignore` 的 `*.exe` 挡住，
+`git status` 完全看不见，却正是「源码目录里的野 exe 被当成真产物」的那个老坑的复发路径。
+只要编译就用 `go vet ./...` 或 `go test`；确实要 build 就 `-o` 指到 `gui/build/` 外面。

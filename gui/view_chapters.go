@@ -52,9 +52,10 @@ func (a *app) chapterForm(it *queueItem) {
 	ui.Text("附加章节 -tips").Style(labelStyle)
 	ui.Checkbox(it.tips, "在书的首尾加入「制作说明」章节(命令行默认加)")
 
+	// 解析跑在后台,但点下去这一下全在界面线程做完:快照 + 起协程(见 chapters.go)。
 	ui.Row().Style(s.Gap(10), s.Align(s.Center), s.PaddingY(8)).Children(func() {
 		ui.PrimaryButton("试解析").Disabled(func() bool { return it.parsing.Get() }).
-			OnClick(func() { go a.tryParse(it) })
+			OnClick(func() { a.startParse(it) })
 		ui.Text(func() string {
 			if it.parsing.Get() {
 				return "解析中…"
