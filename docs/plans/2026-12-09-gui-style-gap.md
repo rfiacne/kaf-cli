@@ -54,10 +54,44 @@
   SendInput unicode 逐字 20ms → **只点「打开(O)」按钮(ENTER 会让 GetResults
   拿空)**。脚本:`%TEMP%/kaf-cli-gui-style/shotimpl.ps1`。
 - 焦点在别的窗口时物理点击只激活不投递,主窗口点击前 `SetForegroundWindow`。
+- (当晚补)锁屏下物理鼠标/键盘进不了应用,但 **UIA InvokePattern 仍有效**(provider
+  直接走 UI 线程);模态对话框开着时 UIA 对主窗 FindAll 会超时(主线程阻塞),此时用
+  纯 Win32:EnumWindows 找 `#32770` → EnumChildWindows 拿 Edit/「打开(&O)」→
+  `WM_SETTEXT`(带引号多文件全路径) + `BM_CLICK`,对话框线程不受主线程阻塞影响。
+- 截图别用 CopyFromScreen(锁屏直接废):`PrintWindow` + `PW_RENDERFULLCONTENT(2)`
+  画客户区进 bitmap,锁屏/遮挡都能出图;窗口句柄用 EnumWindows+`GetWindowTextW`
+  (P/Invoke 必加 `CharSet.Unicode`,否则标题按 ANSI 读只剩一个字符)。
 
 ## 构建备注
 
 - gui 是独立模块:`cd gui && go build ./... && go vet ./... && go test ./...`
-  (53 个全绿)。
+  (54 个全绿,二轮新增 TestQueueListShowsEveryBook)。
 - 本工作树 `just gui-build` 正常;主检出 G:/Projects 的旧产物曾被外部进程僵尸句柄
   锁定,与本树无关。
+
+## 复验发现(2026-12-09 晚,二轮)
+
+协调方复验判定的四缺陷 + 字体证据,逐条状态:
+
+- [x] 缺陷 1(阻断)列表只渲染一行:`view_queue.go` 引导卡与 `ui.List` 都挂 `Grow(1)`
+  抢高度,行容器默认交叉居中使列表视口只剩 ~49px。修于 `6a8f809`:行容器
+  `s.Align(s.Stretch)`、引导卡改定高 88px 纯拖放区不 Grow、非空时引导文案退场;测试
+  `TestQueueListShowsEveryBook`(非空时引导卡文本必须消失 + 两书名都进 `Texts()`)。
+  视觉验收:`impl2-queue-queued.png` 两行完整渲染;`impl2-queue-running.png` 10 本队列
+  多状态混排。
+- [x] 缺陷 2 行尾裁剪:行尾改 30×28 的 `x` 图标按钮(aria「移除这本」,新增
+  `gui/assets/lucide/x.svg`),修于 `00b2edf`。视觉验收:两张图里每行尾部胶囊 + `x`
+  按钮完整无裁。
+- [x] 缺陷 3 顶部 ~200px 空白带:同根因(行容器默认交叉居中),随 `6a8f809` 消失;
+  右列顶部新增「待处理文件列表」标题行 + 右侧清空。视觉验收:两张图按钮从 y≈110 起。
+- [x] 缺陷 4 `Dialog.Open` 静默失败:三处(输出目录/封面/CSS)拆分「取消」与「报错」,
+  真错误进日志卡片(`ce5fb01`)。
+- [x] 字体证据(`ea725c3`):`registerFonts()`(`fonts.go:27` `ui.RegisterFont(data,"")`)
+  → `ui.FontFamilies()` 含 "Inter"/"JetBrains Mono" → `theme.go:116 t.Font="Inter"` 经
+  `view.go:30 SetTheme` 下发生效。口径:**已注册且可解析,未证明排版器实际用该字族渲染**
+  (无像素级字形断言)。
+
+视觉证据:`docs/plans/shots/impl2-queue-queued.png`(排队态,对应缺陷 1/2/3)、
+`docs/plans/shots/impl2-queue-running.png`(转换中,10 本队列 已完成/转换中/就绪 三态)。
+均为 `PrintWindow`+`PW_RENDERFULLCONTENT` 客户区截图(1164×721,55/72 KB),产物为
+`gui/build/windows-amd64/kaf-cli.exe`(19:48:49)。
