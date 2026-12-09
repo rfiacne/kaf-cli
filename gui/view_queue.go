@@ -19,8 +19,12 @@ var (
 
 // viewQueue 是第一页:左边排队顺序,右边选中那本书的元数据。
 // 入队即识别,规则与命令行的 kafcli.Check 完全一致。
+//
+// Align(Stretch) 不是装饰:mygo 的 Row 子元素默认竖直居中,
+// 不加它,左列会塌到内容自然高度再被居中——上方悬出大片空白,
+// 列内的 Grow(1) 也分不到空间,列表视口被压成一行多(复验缺陷 1/3)。
 func (a *app) viewQueue() {
-	ui.Row().Style(s.Grow(1), s.Gap(16)).Children(func() {
+	ui.Row().Style(s.Grow(1), s.Gap(16), s.Align(s.Stretch)).Children(func() {
 		a.viewQueueList()
 		a.viewQueueDetail()
 	})
@@ -28,6 +32,13 @@ func (a *app) viewQueue() {
 
 func (a *app) viewQueueList() {
 	ui.Column().Style(s.Grow(1), s.GapY(10)).Children(func() {
+		// 复验缺陷 3:设计稿在列顶是「待处理文件列表」标题 + 右侧「清空」,
+		// 补上它,竖直节奏从这里起头,不留悬空带。
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Text("待处理文件列表").Style(sectionStyle)
+			ui.Spacer()
+			ui.Button("清空").OnClick(a.clear)
+		})
 		ui.Row().Style(s.Gap(8)).Children(func() {
 			// 带图标的加号按钮;文案不变,测试按它点按钮。
 			ui.PrimaryButton("").OnClick(a.pickFiles).
@@ -37,13 +48,21 @@ func (a *app) viewQueueList() {
 					ui.Text("添加 TXT")
 				})
 			ui.Button("移除").OnClick(a.removeSelected)
-			ui.Button("清空").OnClick(a.clear)
 		})
 
-		ui.Column().Style(s.Grow(1), s.PaddingY(18), s.Align(s.Center), cardStyle,
-			s.BorderStyle(s.Dashed), s.BorderColor(shell.dashed)).
+		// 复验缺陷 1:旧版这块带 Grow(1),和列表平分竖直空间,列表视口被压成
+		// 一行多。它是全窗口唯一的 OnFileDrop 目标,非空时也不能收——收了就丢
+		// 拖拽入队;按调度给的第二个选项:常驻但固定高、不 Grow。
+		// 引导文案只在空队列时说,非空时换成紧凑拖放区的一行说明。
+		ui.Column().Style(s.Width(s.Fill), s.Height(88), s.Align(s.Center), cardStyle,
+			s.BorderStyle(s.Dashed), s.BorderColor(shell.dashed), s.GapY(2)).
 			Children(func() {
-				ui.Text("把 .txt 拖进来,或点上面的「添加 TXT」").Style(s.FontSize(13))
+				ui.Text(func() string {
+					if a.count() == 0 {
+						return "把 .txt 拖进来,或点上面的「添加 TXT」"
+					}
+					return "拖到这里继续添加"
+				}).Style(s.FontSize(13))
 				ui.Text(func() string {
 					if a.count() == 0 {
 						return "队列为空。书名按文件名识别,作者沿用默认值,都可以改。"

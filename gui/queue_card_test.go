@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -122,5 +123,27 @@ func TestQueueRowStatusFlow(t *testing.T) {
 	}
 	if got := it.progress.Get(); got != 1 {
 		t.Errorf("完成后进度应为 1,实际 %v", got)
+	}
+}
+
+// 复验缺陷 1:入队引导卡和列表各要 Grow(1),竖直空间被对半分,
+// 再叠加 RowHeight(64),真窗口里列表只画得出一行多一点,底栏却说 2 本。
+// 修复后的约定:引导卡只在队列为空时占位,非空时列表独占剩余高度。
+// 两条断言:①队列非空时引导文案不再出现(当前代码红在这里);
+// ②两本书名都要在列表里(无头窗口尺寸下虚拟窗口能容两行,这条不依赖
+// 视口裁剪,作为回归护栏)。几何上真机只画一行的现象在无头 1180×760
+// 不复现(探过:两行 rect 分别在 y≈404/468 都建了出来),所以不把像素
+// 阈值写进断言,视觉部分靠 impl2- 截图验收。
+func TestQueueListShowsEveryBook(t *testing.T) {
+	a, tt := newWindowedApp(t)
+	a.addPaths(context.Background(), []string{writeTXT(t, "甲.txt"), writeTXT(t, "乙.txt")})
+	if a.count() != 2 {
+		t.Fatalf("队列 %d 本,想要 2", a.count())
+	}
+	if !waitText(tt, "乙", 3*time.Second) {
+		t.Errorf("第二本书名没出现在列表里,可见文案 %q", strings.Join(tt.Texts(), " | "))
+	}
+	if tt.HasText("把 .txt 拖进来") {
+		t.Errorf("队列非空时引导卡还在跟列表抢高度,可见文案 %q", strings.Join(tt.Texts(), " | "))
 	}
 }
