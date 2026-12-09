@@ -23,8 +23,8 @@ func (a *app) navRail() {
 				s.Width(22), s.Height(22), s.Radius(6), s.Background(shell.accent),
 				s.Align(s.Center), s.Justify(s.Center),
 			).Children(func() {
-				ui.Text("K").Style(s.FontSize(12), s.FontWeight(s.Bold),
-					s.TextColor(s.Hex("#ffffff")))
+				// 设计稿品牌位是 lucide 的书本图标;颜色跟着文字色走,这里要白。
+				icon("book-open", 14).Style(s.TextColor(s.Hex("#ffffff")))
 			})
 			ui.Column().Style(s.GapY(1)).Children(func() {
 				ui.Text("kaf-cli").Style(brandStyle)
@@ -33,10 +33,10 @@ func (a *app) navRail() {
 			})
 		})
 
-		a.navItem(0, "转换队列")
-		a.navItem(1, "章节与正则")
-		a.navItem(2, "封面与排版")
-		a.navItem(3, "CLI 与日志")
+		a.navItem(0, "转换队列", "list-checks")
+		a.navItem(1, "章节与正则", "scan-text")
+		a.navItem(2, "封面与排版", "palette")
+		a.navItem(3, "CLI 与日志", "terminal")
 
 		ui.Spacer()
 
@@ -48,8 +48,11 @@ func (a *app) navRail() {
 			s.BorderStyle(s.Dashed),
 			s.Hover(s.Background(shell.activeBg)),
 		).Children(func() {
-			ui.Text("添加 / 拖入 TXT").Style(s.FontSize(12), s.FontWeight(s.Bold),
-				s.TextColor(shell.activeFg))
+			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+				icon("file-plus", 13)
+				ui.Text("添加 / 拖入 TXT").Style(s.FontSize(12), s.FontWeight(s.Bold),
+					s.TextColor(shell.activeFg))
+			})
 			ui.Text("自动识别编码与书名").Style(s.FontSize(10), mutedStyle)
 		}).OnClick(a.pickFiles)
 		ui.Text("转换在本进程内由 kaf-cli 完成").
@@ -57,9 +60,10 @@ func (a *app) navRail() {
 	})
 }
 
-// navItem 是侧栏里的一项。label 保持原文:测试按这几个中文名点页。
-// 选中态用反应式的底色与字色,读 a.page 发生在属性绑定里,不算 Untracked。
-func (a *app) navItem(idx int, label string) {
+// navItem 是侧栏里的一项,图标用设计稿那套 lucide。label 保持原文:
+// 测试按这几个中文名点页。选中态用反应式的底色与字色,读 a.page 发生在
+// 属性绑定里,不算 Untracked。
+func (a *app) navItem(idx int, label, iconName string) {
 	on := func() bool { return a.page.Get() == idx }
 	ui.Row().Style(
 		s.Width(s.Fill), s.Padding(6, 12), s.Gap(8), s.Align(s.Center),
@@ -79,6 +83,7 @@ func (a *app) navItem(idx int, label string) {
 		}),
 		s.When(on, s.FontWeight(s.Bold)),
 	).OnClick(func() { a.page.Set(idx) }).Children(func() {
+		icon(iconName, 14)
 		ui.Text(label).Style(s.FontSize(13))
 		if idx == 0 {
 			// 队列条数徽章:设计稿在「转换队列」右侧那个小圆角计数。
@@ -109,7 +114,19 @@ func (a *app) bottomBar() {
 		ui.ProgressBar(a.percent).Style(s.Width(140))
 		ui.Text(a.countText).Style(s.FontSize(11), s.TextColor(shell.textFaint))
 		ui.Spacer()
-		ui.Button("停止").Disabled(func() bool { return !a.running.Get() }).OnClick(a.stopAll)
-		ui.PrimaryButton("开始转换").Disabled(func() bool { return !a.readyToStart() }).OnClick(a.start)
+		// 设计稿底栏按钮带图标:停止是方框,开始是三角。
+		// Button("") 保留 children,图标和文字就是同一个按钮的两块内容。
+		ui.Button("").Disabled(func() bool { return !a.running.Get() }).OnClick(a.stopAll).
+			Style(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center)).
+			Children(func() {
+				icon("square", 12)
+				ui.Text("停止")
+			})
+		ui.PrimaryButton("").Disabled(func() bool { return !a.readyToStart() }).OnClick(a.start).
+			Style(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center)).
+			Children(func() {
+				icon("play", 12)
+				ui.Text("开始转换")
+			})
 	})
 }

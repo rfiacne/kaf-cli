@@ -29,7 +29,13 @@ func (a *app) viewQueue() {
 func (a *app) viewQueueList() {
 	ui.Column().Style(s.Grow(1), s.GapY(10)).Children(func() {
 		ui.Row().Style(s.Gap(8)).Children(func() {
-			ui.PrimaryButton("添加 TXT").OnClick(a.pickFiles)
+			// 带图标的加号按钮;文案不变,测试按它点按钮。
+			ui.PrimaryButton("").OnClick(a.pickFiles).
+				Style(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center)).
+				Children(func() {
+					icon("file-plus", 12)
+					ui.Text("添加 TXT")
+				})
 			ui.Button("移除").OnClick(a.removeSelected)
 			ui.Button("清空").OnClick(a.clear)
 		})
