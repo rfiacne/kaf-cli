@@ -13,6 +13,10 @@ import (
 )
 
 func main() {
+	// 字体先注册:窗口一建树排版就要用,晚了第一批文字会缺字。
+	if err := registerFonts(); err != nil {
+		log.Fatalf("内置字体加载失败:%v", err)
+	}
 	a := newApp()
 	// 排版、格式、输出目录这些设置存到系统偏好目录里的 preferences.json;窗口
 	// 的位置与大小由下面那个 StateKey 存在同一个目录的 window-state.json。

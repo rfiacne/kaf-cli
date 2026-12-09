@@ -113,6 +113,7 @@ func formCard(title string, body func()) {
 // 就跟着变红,这是「不像设计稿」的单点最大原因)。
 func kafTheme() *ui.Theme {
 	t := ui.LightTheme() // 底子本来就是 blue-600,只把中性色换成设计稿的 slate
+	t.Font = "Inter"     // registerFonts 注册过的拉丁子集;中文由系统回退补
 	t.Surface = shell.rail
 	t.Border = shell.border
 	t.Text = shell.textStrong // slate-900

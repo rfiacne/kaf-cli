@@ -147,6 +147,7 @@ func (a *app) viewConsole() {
 		formCard("命令预览", func() {
 			// 命令行可能很长,黑底块里让它自己换行。
 			ui.Text(a.cliText).Style(s.Of(s.FontSize(12), s.Wrap(true), s.LineHeight(1.6),
+				s.Font("JetBrains Mono"),
 				s.TextColor(shell.consoleFg), s.Background(shell.consoleBg),
 				s.Radius(6), s.Padding(10, 12)))
 			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
@@ -180,7 +181,8 @@ func (a *app) consolePane() {
 			ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.Radius(6), s.BorderWidth(1),
 				s.BorderColor(shell.border), s.Background(shell.consoleBg), s.Padding(10, 12)).
 				Children(func() {
-					ui.Text(a.console.display).Style(s.Of(s.FontSize(12), s.TextColor(shell.consoleFg)))
+					ui.Text(a.console.display).Style(s.Of(s.FontSize(12),
+						s.Font("JetBrains Mono"), s.TextColor(shell.consoleFg)))
 				})
 			ui.Row().Style(s.Gap(8)).Children(func() {
 				ui.Button("清空日志").OnClick(a.console.Clear)
