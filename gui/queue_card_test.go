@@ -94,3 +94,33 @@ func TestQueueRowRemoveButton(t *testing.T) {
 		t.Errorf("行内移除后剩 %d 本,想要 1", a.count())
 	}
 }
+
+// 真实入队一本书后走一遍状态机:状态牌的文案和行内进度条要一起动。
+// 旧代码没有逐行进度信号,状态也只混在提示文字里,这条断言在旧代码上立不住。
+func TestQueueRowStatusFlow(t *testing.T) {
+	a, tt := newWindowedApp(t)
+	a.addPaths(context.Background(), []string{writeTXT(t, "一本.txt")})
+	it := a.items[0]
+	if !waitText(tt, statusReady, 5*time.Second) {
+		t.Fatalf("入队后行内状态牌没有 %q,可见文案 %q", statusReady, tt.Texts())
+	}
+	if got := it.progress.Get(); got != 0 {
+		t.Errorf("刚入队进度应为 0,实际 %v", got)
+	}
+
+	it.markRunning()
+	if !waitText(tt, statusRunning, 3*time.Second) {
+		t.Fatalf("开工后行内状态牌没有 %q,可见文案 %q", statusRunning, tt.Texts())
+	}
+	if got := it.progress.Get(); got != rowStartProgress {
+		t.Errorf("转换中进度应推到 %v,实际 %v", rowStartProgress, got)
+	}
+
+	it.succeed()
+	if !waitText(tt, statusDone, 3*time.Second) {
+		t.Fatalf("完成后行内状态牌没有 %q,可见文案 %q", statusDone, tt.Texts())
+	}
+	if got := it.progress.Get(); got != 1 {
+		t.Errorf("完成后进度应为 1,实际 %v", got)
+	}
+}
