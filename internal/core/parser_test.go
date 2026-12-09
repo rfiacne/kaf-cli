@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -228,6 +229,23 @@ func TestParseTitleLongerThanMaxIsContent(t *testing.T) {
 	}
 	if sections[0].Title != "正文" {
 		t.Errorf("超长行不应被当标题: %q", sections[0].Title)
+	}
+}
+
+// Max 是无符号字段,`-max 18446744073709551615` 这类值能被 flag 直接接受。
+// 直接写 int(book.Max) 会绕成负数,所有行都过不了标题长度检查,整本书被当成一章。
+// 这里钉住:超出 int 范围的 Max 按「不限长」处理,章节照常识别。
+func TestParseMaxOverflowKeepsDetectingTitles(t *testing.T) {
+	book := writeBook(t, []byte("第一章 起\n正文A\n第二章 走\n正文B\n"))
+	book.Max = math.MaxUint
+	if err := Check(testCtx, book, "test"); err != nil {
+		t.Fatalf("Check 失败: %v", err)
+	}
+	if err := Parse(testCtx, book); err != nil {
+		t.Fatalf("Parse 失败: %v", err)
+	}
+	if len(book.SectionList) != 2 {
+		t.Fatalf("章节数 = %d, 期望 2: %+v", len(book.SectionList), titles(book.SectionList))
 	}
 }
 

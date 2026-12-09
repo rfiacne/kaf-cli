@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -289,6 +290,19 @@ func hasReadableContent(sections []model.Section, unknownTitle string) bool {
 	return false
 }
 
+// maxTitleLen 把 book.Max 收敛到 int 能安全表示的范围后返回,供标题长度比较使用。
+//
+// Book.Max 是 uint(-max 与 MCP 的 max 都是无符号入口,`-max 18446744073709551615`
+// 能被 flag 直接接受),而 utf8.RuneCountInString 返回 int。在调用点直接写
+// int(book.Max) 会在 Max > math.MaxInt 时绕成负数,于是没有一行能通过标题长度
+// 检查,整本书被当成一章。先夹住再转:超出范围的取值按「不限长」处理。
+func maxTitleLen(book *model.Book) int {
+	if book.Max > math.MaxInt {
+		return math.MaxInt
+	}
+	return int(book.Max)
+}
+
 // Parse 读取 txt 文件、识别编码和章节,把结果写入 book.SectionList。
 // 进度信息写到 book.Printer;ctx 取消时在中途安全退出,不再继续解析。
 func Parse(ctx context.Context, book *model.Book) (err error) {
@@ -315,6 +329,8 @@ func Parse(ctx context.Context, book *model.Book) (err error) {
 	var content bytes.Buffer
 	// 大书逐行解析要跑几十秒,每隔一段检查一次取消信号。
 	var lineCount int
+	// 标题长度上限在循环外算一次:逐行重算没意义,还会让热循环里多一次类型转换。
+	titleLimit := maxTitleLen(book)
 	for {
 		if lineCount%cancelCheckEvery == 0 {
 			if cerr := ctx.Err(); cerr != nil {
@@ -348,7 +364,7 @@ func Parse(ctx context.Context, book *model.Book) (err error) {
 		// 正文没有第二个用途,读入时就转义完。
 
 		// 处理标题(优先匹配卷)
-		if utf8.RuneCountInString(line) <= int(book.Max) {
+		if utf8.RuneCountInString(line) <= titleLimit {
 			isVolume := book.VolumeReg != nil && book.VolumeReg.MatchString(line)
 			isChapter := book.Reg != nil && book.Reg.MatchString(line)
 			isExclusion := book.ExclusionReg != nil && book.ExclusionReg.MatchString(line)
