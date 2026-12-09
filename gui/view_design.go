@@ -156,7 +156,12 @@ func (a *app) pickCover(it *queueItem) {
 		Title:   "选择封面图片",
 		Filters: []mygo.FileFilter{{Name: "图片", Extensions: []string{"jpg", "jpeg", "png"}}},
 	})
-	if err != nil || len(paths) == 0 {
+	if err != nil {
+		// 取消是 (nil, nil) 走空列表分支;能拿到 err 就是真失败,留痕。(复验缺陷 4)
+		a.noticeLog("打开封面图片选择框失败:" + err.Error())
+		return
+	}
+	if len(paths) == 0 {
 		return // 用户按了取消,没什么可报的
 	}
 	it.coverFile.Set(paths[0])
@@ -169,7 +174,12 @@ func (a *app) pickCSS(it *queueItem) {
 		Title:   "选择 CSS 文件",
 		Filters: []mygo.FileFilter{{Name: "CSS", Extensions: []string{"css"}}},
 	})
-	if err != nil || len(paths) == 0 {
+	if err != nil {
+		// 同 pickCover:真失败才留痕,取消保持安静。(复验缺陷 4)
+		a.noticeLog("打开 CSS 文件选择框失败:" + err.Error())
+		return
+	}
+	if len(paths) == 0 {
 		return
 	}
 	it.cssFile.Set(paths[0])

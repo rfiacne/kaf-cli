@@ -206,7 +206,12 @@ func (a *app) pickOutDir(it *queueItem) {
 		Directory:   true,
 		DefaultPath: it.out.Get(),
 	})
-	if err != nil || len(dirs) == 0 {
+	if err != nil {
+		// 取消是 (nil, nil),空手回来不必声张;能拿到 err 就是真失败,留痕。(复验缺陷 4)
+		a.noticeLog("打开输出目录选择框失败:" + err.Error())
+		return
+	}
+	if len(dirs) == 0 {
 		return
 	}
 	it.out.Set(dirs[0])
