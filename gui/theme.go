@@ -92,6 +92,21 @@ func pillStyle(status *ui.Signal[string]) s.Attr {
 		}))
 }
 
+// cardTitleStyle 是卡片题头的小标题。
+var cardTitleStyle = s.Of(s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(shell.textStrong))
+
+// formCard 是设计稿里的设置卡:白底圆角,题头在上,设置项在里。
+// 正则、排版、CLI 三页都按这个摆,表单页看起来才是同一个应用。
+// 卡与卡的间隔用 MarginY:调用处多是一串并列的卡,没有父容器给 gap。
+func formCard(title string, body func()) {
+	ui.Box().Style(s.Width(s.Fill), s.MarginY(5), s.Radius(shell.cardR), s.BorderWidth(1),
+		s.BorderColor(shell.border), s.Background(shell.card), s.Padding(14, 12), s.Gap(6)).
+		Children(func() {
+			ui.Text(title).Style(cardTitleStyle)
+			body()
+		})
+}
+
 // kafTheme 是窗口固定的主题。SetTheme 有两个作用:界面不再跟随系统的
 // 深浅色,更关键的是不再跟随 Windows 强调色 (ui/window.go:207 的 followed
 // 只在没设过主题时才把系统强调色盖到 Accent 上——本机强调色是红,主按钮
