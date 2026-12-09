@@ -162,7 +162,9 @@ func (a *app) pickFiles() {
 		Filters:  []mygo.FileFilter{{Name: "TXT 小说", Extensions: []string{"txt"}}},
 	})
 	if err != nil {
-		return // 用户按了取消,没什么可报的
+		// 取消是 (nil, nil) 走到下面拿到空列表;能拿到 err 就是真失败,留痕。
+		a.noticeLog("打开文件选择框失败:" + err.Error())
+		return
 	}
 	a.enqueuePicked(paths)
 }
