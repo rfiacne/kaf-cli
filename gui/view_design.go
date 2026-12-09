@@ -31,69 +31,77 @@ func (a *app) viewDesign() {
 }
 
 // defaultDesign 是没选中书时的只读视图:摆出命令行不传参数时的实际取值。
+// 和编辑态一样进卡,不然这一页空态就是一堆裸文字。
 func (a *app) defaultDesign() {
-	ui.Text("先在「转换队列」里选中一本书。下面是不改任何排版参数时的默认值。").Style(mutedStyle)
-	book, err := baseBook("")
-	if err != nil {
-		// 参数表是内置的,走到这里只可能是环境问题,把原因说出来而不藏起来。
-		ui.Text("取不到命令行默认值:" + cleanError(err)).Style(mutedStyle)
-		return
-	}
-	for _, line := range []ruleLine{
-		{"封面 -cover", book.Cover + "(图片不存在就不用封面)"},
-		{"orly 主题色 -cover-orly-color", textOr(book.CoverOrlyColor, "随机")},
-		{"orly 图案 -cover-orly-idx", orlyIdxLabel(book.CoverOrlyIdx)},
-		{"标题对齐 -align", book.Align},
-		{"段落缩进 -indent", uintText(book.Indent)},
-		{"段落间距 -bottom", book.Bottom},
-		{"行高 -line-height", textOr(book.LineHeight, "不传,阅读器决定")},
-		{"标题字号 -title-size", textOr(book.TitleSize, "不传,默认 1.8rem")},
-	} {
-		ui.Text(line.label).Style(labelStyle)
-		ui.Text(line.value).Style(ruleStyle)
-	}
+	formCard("默认排版", func() {
+		ui.Text("先在「转换队列」里选中一本书。下面是不改任何排版参数时的默认值。").Style(mutedStyle)
+		book, err := baseBook("")
+		if err != nil {
+			// 参数表是内置的,走到这里只可能是环境问题,把原因说出来而不藏起来。
+			ui.Text("取不到命令行默认值:" + cleanError(err)).Style(mutedStyle)
+			return
+		}
+		for _, line := range []ruleLine{
+			{"封面 -cover", book.Cover + "(图片不存在就不用封面)"},
+			{"orly 主题色 -cover-orly-color", textOr(book.CoverOrlyColor, "随机")},
+			{"orly 图案 -cover-orly-idx", orlyIdxLabel(book.CoverOrlyIdx)},
+			{"标题对齐 -align", book.Align},
+			{"段落缩进 -indent", uintText(book.Indent)},
+			{"段落间距 -bottom", book.Bottom},
+			{"行高 -line-height", textOr(book.LineHeight, "不传,阅读器决定")},
+			{"标题字号 -title-size", textOr(book.TitleSize, "不传,默认 1.8rem")},
+		} {
+			ui.Text(line.label).Style(labelStyle)
+			ui.Text(line.value).Style(ruleStyle)
+		}
+	})
 }
 
-// designForm 是选中那本书的排版设置。
+// designForm 是选中那本书的排版设置,按设计稿分三张卡:封面图 / 段落排版 /
+// 自定义样式表。右列的预览卡不在这里,它有自己的容器。
 func (a *app) designForm(it *queueItem) {
-	ui.Text("封面 -cover").Style(labelStyle)
-	ui.Select(it.cover, covers)
-	ui.Row().Style(s.Gap(10), s.Align(s.Center), s.PaddingY(4)).Children(func() {
-		ui.Button("选本地图片").OnClick(func() { a.pickCover(it) })
-		ui.Button("改用默认").OnClick(func() { it.coverFile.Set("") })
-		ui.Text(func() string {
-			if path := it.coverFile.Get(); path != "" {
-				return "已选:" + path
-			}
-			return "没用本地图片"
-		}).Style(s.FontSize(12), s.TextColor(shell.textMuted))
+	formCard("封面图", func() {
+		ui.Text("封面模式 -cover").Style(labelStyle)
+		ui.Select(it.cover, covers)
+		ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
+			ui.Button("选本地图片").OnClick(func() { a.pickCover(it) })
+			ui.Button("改用默认").OnClick(func() { it.coverFile.Set("") })
+			ui.Text(func() string {
+				if path := it.coverFile.Get(); path != "" {
+					return "已选:" + path
+				}
+				return "没用本地图片"
+			}).Style(s.FontSize(12), s.TextColor(shell.textMuted))
+		})
+		ui.Text("orly 主题色 -cover-orly-color(1-16 或 #hex,留空随机)").Style(labelStyle)
+		ui.TextInput(it.orlyColor)
+		ui.Text("orly 图案 -cover-orly-idx").Style(labelStyle)
+		ui.Select(it.orlyIdx, orlyIdxs())
 	})
 
-	ui.Text("orly 主题色 -cover-orly-color(1-16 或 #hex,留空随机)").Style(labelStyle)
-	ui.TextInput(it.orlyColor)
-	ui.Text("orly 图案 -cover-orly-idx").Style(labelStyle)
-	ui.Select(it.orlyIdx, orlyIdxs())
-
-	ui.Text("标题对齐 -align").Style(labelStyle)
-	ui.Select(it.align, aligns)
-	ui.Text("段落缩进字数 -indent").Style(labelStyle)
-	ui.Select(it.indent, indents())
-	ui.Text("段落间距 -bottom(可写 em、px)").Style(labelStyle)
-	ui.TextInput(it.bottom)
-	ui.Text("行高 -line-height(留空用 1.5rem)").Style(labelStyle)
-	ui.TextInput(it.lineHeight)
-	ui.Text("标题字号 -title-size(单位 rem,留空用 1.8)").Style(labelStyle)
-	ui.TextInput(it.titleSize)
-
-	ui.Text("自定义样式文件 -custom-css-file").Style(labelStyle)
-	ui.Row().Style(s.Gap(10), s.Align(s.Center), s.PaddingY(4)).Children(func() {
-		ui.Button("选 CSS 文件").OnClick(func() { a.pickCSS(it) })
-		ui.Button("清除").OnClick(func() { it.cssFile.Set("") })
-		ui.Text(func() string { return textOr(it.cssFile.Get(), "只用内置样式") }).
-			Style(s.FontSize(12), s.TextColor(shell.textMuted))
+	formCard("段落排版", func() {
+		ui.Text("标题对齐 -align").Style(labelStyle)
+		ui.Select(it.align, aligns)
+		ui.Text("段落缩进字数 -indent").Style(labelStyle)
+		ui.Select(it.indent, indents())
+		ui.Text("段落间距 -bottom(可写 em、px)").Style(labelStyle)
+		ui.TextInput(it.bottom)
+		ui.Text("行高 -line-height(留空用 1.5rem)").Style(labelStyle)
+		ui.TextInput(it.lineHeight)
+		ui.Text("标题字号 -title-size(单位 rem,留空用 1.8)").Style(labelStyle)
+		ui.TextInput(it.titleSize)
 	})
-	ui.Text("样式文件会被原样追加到默认样式之后,优先级高于命令行里的 -custom-css。").
-		Style(s.FontSize(12), s.LineHeight(1.6), s.TextColor(shell.textMuted))
+
+	formCard("自定义样式表", func() {
+		ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
+			ui.Button("选 CSS 文件").OnClick(func() { a.pickCSS(it) })
+			ui.Button("清除").OnClick(func() { it.cssFile.Set("") })
+			ui.Text(func() string { return textOr(it.cssFile.Get(), "只用内置样式") }).
+				Style(s.FontSize(12), s.TextColor(shell.textMuted))
+		})
+		ui.Text("样式文件会被原样追加到默认样式之后,优先级高于命令行里的 -custom-css。").
+			Style(s.FontSize(12), s.LineHeight(1.6), s.TextColor(shell.textMuted))
+	})
 }
 
 // coverPreview 只是个示意卡片:看书名作者在对齐方式下摆得顺不顺眼。

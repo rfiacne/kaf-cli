@@ -34,3 +34,29 @@ func TestChaptersDefaultCard(t *testing.T) {
 		t.Errorf("空态没有「默认规则」卡片,可见文案 %q", tt.Texts())
 	}
 }
+
+// 选中一本书后,排版页应按「封面 / 排版 / 自定义样式」三张卡摆开。
+func TestDesignFormCards(t *testing.T) {
+	a, tt := newWindowedApp(t)
+	a.addPaths(context.Background(), []string{writeTXT(t, "一本.txt")})
+	a.sel.Set(a.items[0].path)
+	if err := tt.Click("封面与排版"); err != nil {
+		t.Fatalf("click 封面与排版: %v", err)
+	}
+	for _, want := range []string{"封面图", "段落排版", "自定义样式表"} {
+		if !waitText(tt, want, 2*time.Second) {
+			t.Errorf("排版页缺卡片题头 %q,可见文案 %q", want, tt.Texts())
+		}
+	}
+}
+
+// 排版页没选中书时的默认值同样进卡。
+func TestDesignDefaultCard(t *testing.T) {
+	_, tt := newWindowedApp(t)
+	if err := tt.Click("封面与排版"); err != nil {
+		t.Fatalf("click 封面与排版: %v", err)
+	}
+	if !waitText(tt, "默认排版", 2*time.Second) {
+		t.Errorf("空态没有「默认排版」卡片,可见文案 %q", tt.Texts())
+	}
+}

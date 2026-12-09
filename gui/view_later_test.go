@@ -31,7 +31,7 @@ func TestPagesRefreshAfterAddingLater(t *testing.T) {
 
 	for tab, want := range map[string]string{
 		"章节与正则":   "章节标题正则 -match",
-		"封面与排版":   "封面 -cover",
+		"封面与排版":   "封面模式 -cover",
 		"CLI 与日志": "kaf-cli -bookname",
 	} {
 		if err := tt.Click(tab); err != nil {
