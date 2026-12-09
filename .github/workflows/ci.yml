@@ -64,10 +64,15 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      # 配置在项目根目录的 .golangci.yml,这里只固定 linter 版本
+      # 配置在项目根目录的 .golangci.yml,这里只固定 linter 版本。
+      # 版本钉到补丁号,而且要跟本机 `just lint` 用的二进制一致(本机 2.15.0)。
+      # 之前写的是 v2.11:它只是浮动小版本,CI 实际装 2.11.4,与本机不同版本。
+      # 两个版本的 gosec 对 G115 宽严不同(2.11.4 报 parser.go 的 uint->int,2.15.0 不报),
+      # 于是同一份代码本机 0 issues、CI 报 failure。换版本时这里和
+      # `golangci-lint --version` 要一起改,否则差异会再次只在 CI 里露出来。
       - uses: golangci/golangci-lint-action@v7
         with:
-          version: v2.11
+          version: v2.15.0
           args: --timeout=5m
 
   # 桌面 GUI 是 gui/ 下的独立 Go module(界面引擎 MyGo),上面两个 job 的 ./... 碰不到它,
