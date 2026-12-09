@@ -60,3 +60,16 @@ func TestDesignDefaultCard(t *testing.T) {
 		t.Errorf("空态没有「默认排版」卡片,可见文案 %q", tt.Texts())
 	}
 }
+
+// CLI 页按设计稿分两张卡,命令预览要能一键复制。
+func TestConsoleCards(t *testing.T) {
+	_, tt := newWindowedApp(t)
+	if err := tt.Click("CLI 与日志"); err != nil {
+		t.Fatalf("click CLI 与日志: %v", err)
+	}
+	for _, want := range []string{"命令预览", "复制 CLI"} {
+		if !waitText(tt, want, 2*time.Second) {
+			t.Errorf("CLI 页缺 %q,可见文案 %q", want, tt.Texts())
+		}
+	}
+}

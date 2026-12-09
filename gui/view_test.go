@@ -16,7 +16,7 @@ func TestTabs(t *testing.T) {
 		{"转换队列", "添加 TXT"},
 		{"章节与正则", "章节标题正则"},
 		{"封面与排版", "这些参数决定"},
-		{"CLI 与日志", "命令行按当前参数生成"},
+		{"CLI 与日志", "命令预览"},
 	} {
 		if err := tt.Click(want.tab); err != nil {
 			t.Fatalf("click %s: %v", want.tab, err)

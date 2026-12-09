@@ -6,6 +6,9 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/transfer"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -135,30 +138,55 @@ func lastLine(text string) string {
 	return ""
 }
 
-// viewConsole 是第四页:命令行预览 + 日志。
+// viewConsole 是第四页:命令行预览 + 日志。两块都进卡,和设计稿同一摆法。
 func (a *app) viewConsole() {
 	if a.cliText == nil {
 		a.cliText = ui.NewMemo(a.cliPreview)
 	}
 	ui.Column().Style(s.Grow(1), s.GapY(10)).Children(func() {
-		ui.Text("命令行按当前参数生成").Style(sectionStyle)
-		ui.Text(a.cliText).Style(s.Of(s.FontSize(12), s.TextColor(shell.textStrong)))
+		formCard("命令预览", func() {
+			// 命令行可能很长,黑底块里让它自己换行。
+			ui.Text(a.cliText).Style(s.Of(s.FontSize(12), s.Wrap(true), s.LineHeight(1.6),
+				s.TextColor(shell.consoleFg), s.Background(shell.consoleBg),
+				s.Radius(6), s.Padding(10, 12)))
+			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
+				// 设计稿在顶栏行内和底栏各给了一个复制入口;这里先放行内一个。
+				ui.Button("复制 CLI").OnClick(a.copyCLI)
+				ui.Text("命令行按当前设置生成,可以贴进终端里跑。").Style(mutedStyle)
+			})
+		})
 		a.consolePane()
 	})
 }
 
-// consolePane 是日志面板:黑底等宽,自动跟着最新内容,可以清空。
+// copyCLI 把命令预览复制进剪贴板,省人手选那一大段。
+func (a *app) copyCLI() {
+	if err := mygo.Clipboard.Write(transfer.TextData(a.cliPreview())); err != nil {
+		a.noticeLog("复制命令失败:" + cleanError(err))
+		return
+	}
+	if ctx := a.toastCtx(); ctx != nil {
+		ctx.Toast("命令已复制,贴进终端就能跑")
+	}
+}
+
+// consolePane 是日志面板:黑底,自动跟着最新内容,可以清空。
+// 不用 formCard:这一张要吃掉页面剩余高度(Grow),让日志框自己滚。
 func (a *app) consolePane() {
-	ui.Text("控制台日志").Style(sectionStyle)
-	ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.Radius(8), s.BorderWidth(1),
-		s.BorderColor(shell.border), s.Background(shell.consoleBg), s.Padding(10)).
+	ui.Box().Style(s.Grow(1), s.Width(s.Fill), s.MarginY(5), s.Radius(shell.cardR), s.BorderWidth(1),
+		s.BorderColor(shell.border), s.Background(shell.card), s.Padding(14, 12), s.Gap(6)).
 		Children(func() {
-			ui.Text(a.console.display).Style(s.Of(s.FontSize(12), s.TextColor(shell.consoleFg)))
+			ui.Text("运行日志").Style(cardTitleStyle)
+			ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.Radius(6), s.BorderWidth(1),
+				s.BorderColor(shell.border), s.Background(shell.consoleBg), s.Padding(10, 12)).
+				Children(func() {
+					ui.Text(a.console.display).Style(s.Of(s.FontSize(12), s.TextColor(shell.consoleFg)))
+				})
+			ui.Row().Style(s.Gap(8)).Children(func() {
+				ui.Button("清空日志").OnClick(a.console.Clear)
+				ui.Text(a.countText).Style(mutedStyle)
+			})
 		})
-	ui.Row().Style(s.Gap(8)).Children(func() {
-		ui.Button("清空日志").OnClick(a.console.Clear)
-		ui.Text(a.countText).Style(mutedStyle)
-	})
 }
 
 // countText 是进度条旁边的「处理了几本 / 共几本」。

@@ -17,7 +17,7 @@ func TestPagesUsableWithEmptyQueue(t *testing.T) {
 	checks := map[string]string{
 		"章节与正则":   "先在「转换队列」里选中一本书",
 		"封面与排版":   "先在「转换队列」里选中一本书",
-		"CLI 与日志": "命令行按当前参数生成",
+		"CLI 与日志": "命令预览",
 	}
 	for tab, want := range checks {
 		if err := tt.Click(tab); err != nil {
