@@ -1,0 +1,2 @@
+# 仓库根的 .gitignore 把 *.txt 全挡了;字体许可(OFL 原文)必须随包入库。
+!fonts/*OFL.txt
