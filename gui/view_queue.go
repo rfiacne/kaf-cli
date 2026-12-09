@@ -102,8 +102,13 @@ func (a *app) queueRow(it queueItem) {
 				})
 				// 状态 pill 跟着状态换色,是「这本到哪了」最直接的可见入口。
 				ui.Text(func() string { return it.status.Get() }).Style(pillStyle(it.status))
-				ui.Button("移除这本").Style(s.FontSize(11)).
-					OnClick(func() { a.removeAt(a.find(it.path)) })
+				// 复验缺陷 2:设计稿行尾只有一个小小的 ✕。换成图标按钮,
+				// 无障碍名仍是「移除这本」,测试也按它点;文字按钮会把行尾挤到裁切。
+				ui.Button("").
+					Style(s.Width(30), s.Height(28), s.Padding(0), s.Align(s.Center), s.Justify(s.Center), s.TextColor(shell.textMuted)).
+					Label("移除这本").
+					OnClick(func() { a.removeAt(a.find(it.path)) }).
+					Children(func() { icon("x", 14) })
 			})
 			ui.ProgressBar(it.progress).Style(s.Height(3), s.Width(s.Fill),
 				s.Background(shell.waitBg),
