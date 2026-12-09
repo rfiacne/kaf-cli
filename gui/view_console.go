@@ -142,7 +142,7 @@ func (a *app) viewConsole() {
 	}
 	ui.Column().Style(s.Grow(1), s.GapY(10)).Children(func() {
 		ui.Text("命令行按当前参数生成").Style(sectionStyle)
-		ui.Text(a.cliText).Style(s.Of(s.FontSize(12), s.TextColor(s.Hex("#111827"))))
+		ui.Text(a.cliText).Style(s.Of(s.FontSize(12), s.TextColor(shell.textStrong)))
 		a.consolePane()
 	})
 }
@@ -151,9 +151,9 @@ func (a *app) viewConsole() {
 func (a *app) consolePane() {
 	ui.Text("控制台日志").Style(sectionStyle)
 	ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.Radius(8), s.BorderWidth(1),
-		s.BorderColor(s.Hex("#111827")), s.Background(s.Hex("#0b1220")), s.Padding(10)).
+		s.BorderColor(shell.border), s.Background(shell.consoleBg), s.Padding(10)).
 		Children(func() {
-			ui.Text(a.console.display).Style(s.Of(s.FontSize(12), s.TextColor(s.Hex("#d1d5db"))))
+			ui.Text(a.console.display).Style(s.Of(s.FontSize(12), s.TextColor(shell.consoleFg)))
 		})
 	ui.Row().Style(s.Gap(8)).Children(func() {
 		ui.Button("清空日志").OnClick(a.console.Clear)

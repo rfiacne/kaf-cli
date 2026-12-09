@@ -7,7 +7,7 @@ import (
 
 // 规则正文很长(默认的正则尤其如此),得允许换行。
 var ruleStyle = s.Of(s.FontSize(12), s.Wrap(true), s.LineHeight(1.6),
-	s.TextColor(s.Hex("#374151")))
+	s.TextColor(shell.textSoft))
 
 // viewChapters 是第二页:章节正则与试解析。四格规则对应命令行的
 // -match / -vol-match / -exclude / -unknown,留空就用默认值。
@@ -61,12 +61,12 @@ func (a *app) chapterForm(it *queueItem) {
 				return "解析中…"
 			}
 			return textOr(it.parseResult.Get(), "还没试过")
-		}).Style(s.FontSize(13), s.TextColor(s.Hex("#111827")))
+		}).Style(s.FontSize(13), s.TextColor(shell.textStrong))
 	})
 
 	ui.Text("章节列表").Style(labelStyle)
 	ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.Radius(8), s.BorderWidth(1),
-		s.BorderColor(s.Hex("#e5e7eb")), s.Background(s.Hex("#fafafa")), s.Padding(10, 12)).
+		s.BorderColor(shell.border), s.Background(shell.panel), s.Padding(10, 12)).
 		Children(func() {
 			ui.Text(func() string {
 				return textOr(it.parseList.Get(), "点「试解析」后,这里列出识别到的章节标题。")

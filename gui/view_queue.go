@@ -9,11 +9,12 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 面板样式:右侧元数据框与拖放区共用。
+// 面板样式:右侧元数据框、拖放区与队列卡片行共用。
+// 颜色全部取自 shell,不要再写散十六进制。
 var (
-	cardStyle = s.Of(s.Radius(8), s.BorderWidth(1), s.BorderColor(s.Hex("#e5e7eb")),
-		s.Background(s.Hex("#fafafa")))
-	labelStyle = s.Of(s.FontSize(12), s.TextColor(s.Hex("#6b7280")))
+	cardStyle = s.Of(s.Radius(shell.cardR), s.BorderWidth(1), s.BorderColor(shell.border),
+		s.Background(shell.card))
+	labelStyle = s.Of(s.FontSize(12), s.TextColor(shell.textMuted))
 )
 
 // viewQueue 是第一页:左边排队顺序,右边选中那本书的元数据。
@@ -33,7 +34,8 @@ func (a *app) viewQueueList() {
 			ui.Button("清空").OnClick(a.clear)
 		})
 
-		ui.Column().Style(s.Grow(1), s.PaddingY(18), s.Align(s.Center), cardStyle).
+		ui.Column().Style(s.Grow(1), s.PaddingY(18), s.Align(s.Center), cardStyle,
+			s.BorderStyle(s.Dashed), s.BorderColor(shell.dashed)).
 			Children(func() {
 				ui.Text("把 .txt 拖进来,或点上面的「添加 TXT」").Style(s.FontSize(13))
 				ui.Text(func() string {
@@ -49,7 +51,7 @@ func (a *app) viewQueueList() {
 		ui.List(a.itemsValue, func(it queueItem) string { return it.path },
 			func(it queueItem, _ ui.ListRow) { a.queueRow(it) }).
 			Select(a.sel).
-			RowHeight(54).
+			RowHeight(64).
 			Reorder(a.reorder).
 			Style(s.Grow(1))
 
@@ -59,26 +61,43 @@ func (a *app) viewQueueList() {
 	})
 }
 
-// queueRow 是队列里的一行:书名加一行状态。
+// queueRow 是队列里的一行:设计稿那种卡片行——上行书名与状态 pill,
+// 下行小字说明,底下一条只跟着这一本进度的细进度条,行尾带只删这一本的入口。
 func (a *app) queueRow(it queueItem) {
-	ui.Row().Style(s.PaddingX(12), s.PaddingY(8), s.Gap(8), s.Align(s.Center)).Children(func() {
-		ui.Column().Style(s.Grow(1), s.GapY(2)).Children(func() {
-			ui.Text(func() string {
-				return textOr(it.bookname.Get(), filepath.Base(it.path))
-			}).Style(s.FontSize(14))
-			ui.Text(func() string { return a.rowNotice(it) }).Style(labelStyle)
+	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MarginY(3), s.Radius(shell.cardR),
+		s.BorderWidth(1), s.BorderColor(shell.border), s.Background(shell.card),
+		s.Padding(12, 8), s.Gap(5)).
+		Children(func() {
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Column().Style(s.Grow(1), s.GapY(2)).Children(func() {
+					ui.Text(func() string {
+						return textOr(it.bookname.Get(), filepath.Base(it.path))
+					}).Style(s.FontSize(13), s.TextColor(shell.textStrong))
+					ui.Text(func() string { return a.rowNotice(it) }).Style(labelStyle)
+				})
+				// 状态 pill 跟着状态换色,是「这本到哪了」最直接的可见入口。
+				ui.Text(func() string { return it.status.Get() }).Style(pillStyle(it.status))
+				ui.Button("移除这本").Style(s.FontSize(11)).
+					OnClick(func() { a.removeAt(a.find(it.path)) })
+			})
+			ui.ProgressBar(it.progress).Style(s.Height(3), s.Width(s.Fill),
+				s.Background(shell.waitBg),
+				s.TextColor(func() s.Color {
+					if it.status.Get() == statusDone {
+						return shell.okFg // 完成:绿;在转:蓝
+					}
+					return shell.accent
+				}))
 		})
-	})
 }
 
-// rowNotice 是给队列行看的一句话:状态,外加识别失败的原因。
+// rowNotice 是队列行上的那行小字:有失败原因就写原因,否则写原文件名。
+// 状态不再写在它里——右边的 pill 负责状态,两处都写就成了重复。
 func (a *app) rowNotice(it queueItem) string {
-	status := it.status.Get()
-	notice := it.notice.Get()
-	if notice != "" {
-		return status + ":" + notice
+	if notice := it.notice.Get(); notice != "" {
+		return notice
 	}
-	return status + " · " + filepath.Base(it.path)
+	return filepath.Base(it.path)
 }
 
 // viewQueueDetail 是右侧的元数据表单,只画选中的那本书。
@@ -101,7 +120,7 @@ func (a *app) viewQueueDetail() {
 				ui.Text("输出目录").Style(labelStyle)
 				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 					ui.Text(func() string { return textOr(it.out.Get(), "(未识别)") }).
-						Style(s.FontSize(12), s.TextColor(s.Hex("#374151")), s.Grow(1))
+						Style(s.FontSize(12), s.TextColor(shell.textSoft), s.Grow(1))
 					ui.Button("选择").OnClick(func() { a.pickOutDir(it) })
 				})
 
@@ -123,7 +142,7 @@ func (a *app) viewQueueDetail() {
 						return "状态:" + it.status.Get()
 					}
 					return "状态:" + it.status.Get() + " — " + notice
-				}).Style(s.FontSize(12), s.TextColor(s.Hex("#b91c1c")))
+				}).Style(s.FontSize(12), s.TextColor(shell.dangerFg))
 			})
 		})
 }

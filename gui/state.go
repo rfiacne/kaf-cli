@@ -36,6 +36,9 @@ type queueItem struct {
 	mobi     *ui.Signal[bool]
 	status   *ui.Signal[string]
 	notice   *ui.Signal[string]
+	// progress 是这一本自己的进度(0..1),画在队列行的细进度条上。
+	// kaf-cli 只写人话不报数字,所以它是阶段值:入队 0,开工起头,完成走满。
+	progress *ui.Signal[float64]
 
 	// 章节规则。留空表示沿用核心库的默认值,与命令行不传 -match 一致。
 	match    *ui.Signal[string]
@@ -147,6 +150,7 @@ func (a *app) newItem(ctx context.Context, path string) queueItem {
 		mobi:     ui.NewSignal(false),
 		status:   ui.NewSignal(statusWait),
 		notice:   ui.NewSignal(""),
+		progress: ui.NewSignal[float64](0),
 
 		match:       ui.NewSignal(""),
 		volMatch:    ui.NewSignal(""),
@@ -412,16 +416,22 @@ func (a *app) toastCtx() *ui.Context {
 	return a.ctx
 }
 
+// rowStartProgress 是「转换中」一行的进度条起点:刚开工还没有细节,
+// 给一点点长度让人看出这一本已经动起来了,而不是空着像卡死。
+const rowStartProgress = 0.05
+
 // markRunning / succeed / fail 改这一项的状态。它们只动信号,调用方负责
 // 在主线程上调(转换那边统一走 app.onUI)。
 func (it *queueItem) markRunning() {
 	it.status.Set(statusRunning)
 	it.notice.Set("")
+	it.progress.Set(rowStartProgress)
 }
 
 func (it *queueItem) succeed() {
 	it.status.Set(statusDone)
 	it.notice.Set("")
+	it.progress.Set(1)
 }
 
 // fail 把失败原因写在条目上,队列行与右侧表单都会显示它。

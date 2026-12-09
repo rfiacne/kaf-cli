@@ -9,29 +9,87 @@ import (
 // 全界面只从这里取,别再往控件上写散的十六进制色号:界面看起来
 // 「不像设计稿」的最大来源不是某个控件,而是颜色与尺寸没有统一出处。
 var shell = struct {
-	accent    s.Color // blue-600,主行动色
-	activeBg  s.Color // blue-50,选中导航的底色
-	activeFg  s.Color // blue-700,选中导航的字色
-	rail      s.Color // slate-50,侧栏与底栏的底
-	panel     s.Color // 表单区更浅的底
-	border    s.Color // slate-200,卡片与分隔的描边
-	textFaint s.Color // slate-400,最弱一级的说明字
-	ok        s.Color // emerald-500,「就绪」状态点
-	cardR     float32 // 卡片圆角
-	railW     float32 // 侧栏宽度
-	barH      float32 // 底栏高度
+	accent     s.Color // blue-600,主行动色
+	activeBg   s.Color // blue-50,选中导航的底色,也是「转换中」pill 的底
+	activeFg   s.Color // blue-700,选中导航的字色
+	rail       s.Color // slate-50,侧栏与底栏的底
+	panel      s.Color // 表单区更浅的底
+	card       s.Color // 卡片与队列行的白底
+	border     s.Color // slate-200,卡片与分隔的描边
+	dashed     s.Color // slate-300,空状态虚线框
+	textStrong s.Color // slate-900,标题与强调字
+	textSoft   s.Color // slate-700,正文
+	textMuted  s.Color // slate-500,标签与说明字
+	textFaint  s.Color // slate-400,最弱一级的说明字
+	ok         s.Color // emerald-500,「就绪」状态点
+	okFg       s.Color // emerald-600,「已完成」pill 的字
+	okBg       s.Color // emerald-50,「已完成」pill 的底
+	danger     s.Color // red-600,「失败」pill 的字
+	dangerFg   s.Color // red-700,失败说明文字
+	dangerBg   s.Color // red-50,「失败」pill 的底
+	waitFg     s.Color // slate-500,「待处理」pill 的字
+	waitBg     s.Color // slate-100,「待处理」pill 的底
+	consoleBg  s.Color // 日志面板的深色底
+	consoleFg  s.Color // 日志文字
+	cardR      float32 // 卡片圆角
+	railW      float32 // 侧栏宽度
+	barH       float32 // 底栏高度
 }{
-	accent:    s.Hex("#2563eb"),
-	activeBg:  s.Hex("#eff6ff"),
-	activeFg:  s.Hex("#1d4ed8"),
-	rail:      s.Hex("#f8fafc"),
-	panel:     s.Hex("#fafafa"),
-	border:    s.Hex("#e2e8f0"),
-	textFaint: s.Hex("#94a3b8"),
-	ok:        s.Hex("#10b981"),
-	cardR:     8,
-	railW:     200,
-	barH:      48,
+	accent:     s.Hex("#2563eb"),
+	activeBg:   s.Hex("#eff6ff"),
+	activeFg:   s.Hex("#1d4ed8"),
+	rail:       s.Hex("#f8fafc"),
+	panel:      s.Hex("#fafafa"),
+	card:       s.Hex("#ffffff"),
+	border:     s.Hex("#e2e8f0"),
+	dashed:     s.Hex("#cbd5e1"),
+	textStrong: s.Hex("#0f172a"),
+	textSoft:   s.Hex("#334155"),
+	textMuted:  s.Hex("#64748b"),
+	textFaint:  s.Hex("#94a3b8"),
+	ok:         s.Hex("#10b981"),
+	okFg:       s.Hex("#059669"),
+	okBg:       s.Hex("#ecfdf5"),
+	danger:     s.Hex("#dc2626"),
+	dangerFg:   s.Hex("#b91c1c"),
+	dangerBg:   s.Hex("#fef2f2"),
+	waitFg:     s.Hex("#64748b"),
+	waitBg:     s.Hex("#f1f5f9"),
+	consoleBg:  s.Hex("#0b1220"),
+	consoleFg:  s.Hex("#d1d5db"),
+	cardR:      8,
+	railW:      200,
+	barH:       48,
+}
+
+// statusPillColors 是队列行状态 pill 的三色,照抄设计稿队列行的
+// text-emerald-600/bg-emerald-50(已完成)、text-blue-600/bg-blue-50(转换中)、
+// text-slate-500/bg-slate-100(待处理)。设计稿没画失败态,按同一套补红。
+func statusPillColors(status string) (fg, bg s.Color) {
+	switch status {
+	case statusRunning:
+		return shell.accent, shell.activeBg
+	case statusDone:
+		return shell.okFg, shell.okBg
+	case statusFailed, statusBad:
+		return shell.danger, shell.dangerBg
+	default: // 待处理与就绪:还没开干,不该抢眼睛
+		return shell.waitFg, shell.waitBg
+	}
+}
+
+// pillStyle 把状态文字包成设计稿那种圆角小胶囊。颜色跟着状态走,
+// 所以两个颜色属性给的是函数:MyGo 会在跟踪里取值,状态一变就重画。
+func pillStyle(status *ui.Signal[string]) s.Attr {
+	return s.Of(s.FontSize(11), s.Padding(8, 3), s.Radius(999),
+		s.TextColor(func() s.Color {
+			fg, _ := statusPillColors(status.Get())
+			return fg
+		}),
+		s.Background(func() s.Color {
+			_, bg := statusPillColors(status.Get())
+			return bg
+		}))
 }
 
 // kafTheme 是窗口固定的主题。SetTheme 有两个作用:界面不再跟随系统的
@@ -42,7 +100,7 @@ func kafTheme() *ui.Theme {
 	t := ui.LightTheme() // 底子本来就是 blue-600,只把中性色换成设计稿的 slate
 	t.Surface = shell.rail
 	t.Border = shell.border
-	t.Text = s.Hex("#0f172a")      // slate-900
-	t.TextMuted = s.Hex("#64748b") // slate-500
+	t.Text = shell.textStrong // slate-900
+	t.TextMuted = shell.textMuted
 	return t
 }

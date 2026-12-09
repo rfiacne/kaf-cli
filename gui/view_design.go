@@ -66,7 +66,7 @@ func (a *app) designForm(it *queueItem) {
 				return "已选:" + path
 			}
 			return "没用本地图片"
-		}).Style(s.FontSize(12), s.TextColor(s.Hex("#6b7280")))
+		}).Style(s.FontSize(12), s.TextColor(shell.textMuted))
 	})
 
 	ui.Text("orly 主题色 -cover-orly-color(1-16 或 #hex,留空随机)").Style(labelStyle)
@@ -90,10 +90,10 @@ func (a *app) designForm(it *queueItem) {
 		ui.Button("选 CSS 文件").OnClick(func() { a.pickCSS(it) })
 		ui.Button("清除").OnClick(func() { it.cssFile.Set("") })
 		ui.Text(func() string { return textOr(it.cssFile.Get(), "只用内置样式") }).
-			Style(s.FontSize(12), s.TextColor(s.Hex("#6b7280")))
+			Style(s.FontSize(12), s.TextColor(shell.textMuted))
 	})
 	ui.Text("样式文件会被原样追加到默认样式之后,优先级高于命令行里的 -custom-css。").
-		Style(s.FontSize(12), s.LineHeight(1.6), s.TextColor(s.Hex("#6b7280")))
+		Style(s.FontSize(12), s.LineHeight(1.6), s.TextColor(shell.textMuted))
 }
 
 // coverPreview 只是个示意卡片:看书名作者在对齐方式下摆得顺不顺眼。
@@ -137,7 +137,7 @@ func coverCardStyle(align string) s.Attr {
 		x = s.End
 	}
 	return s.Of(s.Width(240), s.MaxHeight(320), s.Radius(10), s.BorderWidth(1),
-		s.BorderColor(s.Hex("#e5e7eb")), s.Background(s.Hex("#fafafa")),
+		s.BorderColor(shell.border), s.Background(shell.panel),
 		s.Padding(18, 16), s.Gap(6), s.Justify(s.Center), s.Align(x))
 }
 
