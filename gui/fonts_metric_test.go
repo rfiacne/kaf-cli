@@ -79,4 +79,25 @@ func TestFontMetricsProveRendering(t *testing.T) {
 	if wInterNarrow == wInterWide {
 		t.Errorf("Inter 下两串宽度相等(%v),不像真比例字面", wInterNarrow)
 	}
+
+	// 西里尔判别探针(四轮):随包子集是 Latin-only(gui/fonts.go:10),西里尔必走
+	// 系统回退;但本机系统装了 JetBrains Mono(四轮协调方枚举 221 字族:命中仅
+	// Mono 无 Inter)。实测(16px):西里尔 8 字 = 110.9375,不等于拉丁等宽基准
+	// 76.8,且与 Inter 下的西里尔宽度完全相同(同一个系统回退字面)。结论:
+	// 西里尔没命中任何 JetBrains Mono 字面(系统那份的 Cyrillic 覆盖也没被这个名字
+	// 接到),拉丁部分走的是随包内嵌子集 → 「随包子集在渲染」这一半证据补全。
+	const cyrillicProbe = "ЖЖЖЖЖЖЖЖ"
+	wCyr := widthOf(t, cyrillicProbe, "JetBrains Mono", size)
+	wCyrInter := widthOf(t, cyrillicProbe, "Inter", size)
+	t.Logf("西里尔探针 @%vpx: Mono %q=%v | Inter %q=%v (拉丁等宽基准=%v)",
+		size, cyrillicProbe, wCyr, cyrillicProbe, wCyrInter, wMonoNarrow)
+
+	if wCyr == wMonoNarrow {
+		t.Errorf("西里尔 advance 与拉丁等宽基准相同(%v):命中的是覆盖西里尔的字面,"+
+			"分不清随包子集还是系统装的那份 JetBrains Mono", wCyr)
+	}
+	if wCyr != wCyrInter {
+		t.Errorf("同一串西里尔在两个 family 下宽度不同(%v vs %v),与「子集不含西里尔、"+
+			"两边都走系统回退」的判别假设矛盾,需重查", wCyr, wCyrInter)
+	}
 }
