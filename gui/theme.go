@@ -5,12 +5,18 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// shell 是设计稿(kaf_cli.html,Tailwind 调色板)定下来的颜色与尺寸。
-// 全界面只从这里取,别再往控件上写散的十六进制色号:界面看起来
+// shell 是设计稿(G:/Projects/kaf-cli/kaf_cli.html)定下来的颜色与尺寸。
+// 全界面只从这里取,别再往控件上写散的十六进制色号与裸数字:界面看起来
 // 「不像设计稿」的最大来源不是某个控件,而是颜色与尺寸没有统一出处。
+//
+// 每条的出处 = 设计稿里的 Tailwind 类与出现次数(2026-12-10 逐条 grep 核对)。
+// 设计稿走 Tailwind CDN 3.4.17 且没有 tailwind.config 覆盖,类名数值即官方默认
+// 刻度(rounded-lg=8px、gap-2=8px、text-xs=12px)。设计稿没用过 text-sm/
+// text-base(0 次),常用字号只有 text-xs;桌面密度的 13/15 等中间档在稿里没有
+// 刻度,相关字面量保留原位并注明,p-4(16) 同理(gui 现用 14/18/20 系自有节奏)。
 var shell = struct {
-	accent     s.Color // blue-600,主行动色
-	activeBg   s.Color // blue-50,选中导航的底色,也是「转换中」pill 的底
+	accent     s.Color // blue-600 ×20,主行动色
+	activeBg   s.Color // blue-50 ×7,选中导航的底色,也是「转换中」pill 的底
 	activeFg   s.Color // blue-700,选中导航的字色
 	rail       s.Color // slate-50,侧栏与底栏的底
 	panel      s.Color // 表单区更浅的底
@@ -19,19 +25,25 @@ var shell = struct {
 	dashed     s.Color // slate-300,空状态虚线框
 	textStrong s.Color // slate-900,标题与强调字
 	textSoft   s.Color // slate-700,正文
-	textMuted  s.Color // slate-500,标签与说明字
+	textMuted  s.Color // slate-500 ×19,标签与说明字
 	textFaint  s.Color // slate-400,最弱一级的说明字
 	ok         s.Color // emerald-500,「就绪」状态点
-	okFg       s.Color // emerald-600,「已完成」pill 的字
-	okBg       s.Color // emerald-50,「已完成」pill 的底
-	danger     s.Color // red-600,「失败」pill 的字
+	okFg       s.Color // emerald-600 ×1,「已完成」pill 的字
+	okBg       s.Color // emerald-50 ×3,「已完成」pill 的底
+	danger     s.Color // red-600 ×1,「失败」pill 的字
 	dangerFg   s.Color // red-700,失败说明文字
-	dangerBg   s.Color // red-50,「失败」pill 的底
-	waitFg     s.Color // slate-500,「待处理」pill 的字
-	waitBg     s.Color // slate-100,「待处理」pill 的底
+	dangerBg   s.Color // red-50 ×1,「失败」pill 的底
+	waitFg     s.Color // slate-500 ×19,「待处理」pill 的字
+	waitBg     s.Color // slate-100 ×3,「待处理」pill 的底
 	consoleBg  s.Color // 日志面板的深色底
 	consoleFg  s.Color // 日志文字
-	cardR      float32 // 卡片圆角
+	cardR      float32 // 卡片圆角 = rounded-lg ×10(8px)
+	radiusMd   float32 // 小圆角 = rounded-md ×12(6px):按钮、代码块、内嵌面板
+	pillR      float32 // 胶囊圆角 = rounded-full ×8(Tailwind 9999px,999 等效)
+	fontXs     float32 // 小字 = text-xs ×35(12px);text-sm/text-base 设计稿未用
+	gap2       float32 // 间距 = gap-2 ×18(8px)
+	gap3       float32 // 间距 = gap-3 ×5(12px)
+	gap15      float32 // 间距 = gap-1.5 ×8(6px):图标与文字之间
 	railW      float32 // 侧栏宽度
 	barH       float32 // 底栏高度
 }{
@@ -58,6 +70,12 @@ var shell = struct {
 	consoleBg:  s.Hex("#0b1220"),
 	consoleFg:  s.Hex("#d1d5db"),
 	cardR:      8,
+	radiusMd:   6,
+	pillR:      999,
+	fontXs:     12,
+	gap2:       8,
+	gap3:       12,
+	gap15:      6,
 	railW:      200,
 	barH:       48,
 }
@@ -81,7 +99,7 @@ func statusPillColors(status string) (fg, bg s.Color) {
 // pillStyle 把状态文字包成设计稿那种圆角小胶囊。颜色跟着状态走,
 // 所以两个颜色属性给的是函数:MyGo 会在跟踪里取值,状态一变就重画。
 func pillStyle(status *ui.Signal[string]) s.Attr {
-	return s.Of(s.FontSize(11), s.Padding(8, 3), s.Radius(999),
+	return s.Of(s.FontSize(11), s.Padding(8, 3), s.Radius(shell.pillR),
 		s.TextColor(func() s.Color {
 			fg, _ := statusPillColors(status.Get())
 			return fg
@@ -100,7 +118,7 @@ var cardTitleStyle = s.Of(s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(shel
 // 卡与卡的间隔用 MarginY:调用处多是一串并列的卡,没有父容器给 gap。
 func formCard(title string, body func()) {
 	ui.Box().Style(s.Width(s.Fill), s.MarginY(5), s.Radius(shell.cardR), s.BorderWidth(1),
-		s.BorderColor(shell.border), s.Background(shell.card), s.Padding(14, 12), s.Gap(6)).
+		s.BorderColor(shell.border), s.Background(shell.card), s.Padding(14, 12), s.Gap(shell.gap15)).
 		Children(func() {
 			ui.Text(title).Style(cardTitleStyle)
 			body()

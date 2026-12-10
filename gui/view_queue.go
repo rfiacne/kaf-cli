@@ -14,7 +14,7 @@ import (
 var (
 	cardStyle = s.Of(s.Radius(shell.cardR), s.BorderWidth(1), s.BorderColor(shell.border),
 		s.Background(shell.card))
-	labelStyle = s.Of(s.FontSize(12), s.TextColor(shell.textMuted))
+	labelStyle = s.Of(s.FontSize(shell.fontXs), s.TextColor(shell.textMuted))
 )
 
 // viewQueue 是第一页:左边排队顺序,右边选中那本书的元数据。
@@ -34,15 +34,15 @@ func (a *app) viewQueueList() {
 	ui.Column().Style(s.Grow(1), s.GapY(10)).Children(func() {
 		// 复验缺陷 3:设计稿在列顶是「待处理文件列表」标题 + 右侧「清空」,
 		// 补上它,竖直节奏从这里起头,不留悬空带。
-		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Gap(shell.gap2), s.Align(s.Center)).Children(func() {
 			ui.Text("待处理文件列表").Style(sectionStyle)
 			ui.Spacer()
 			ui.Button("清空").OnClick(a.clear)
 		})
-		ui.Row().Style(s.Gap(8)).Children(func() {
+		ui.Row().Style(s.Gap(shell.gap2)).Children(func() {
 			// 带图标的加号按钮;文案不变,测试按它点按钮。
 			ui.PrimaryButton("").OnClick(a.pickFiles).
-				Style(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center)).
+				Style(s.Direction(s.Horizontal), s.Gap(shell.gap15), s.Align(s.Center)).
 				Children(func() {
 					icon("file-plus", 12)
 					ui.Text("添加 TXT")
@@ -93,7 +93,7 @@ func (a *app) queueRow(it queueItem) {
 		s.BorderWidth(1), s.BorderColor(shell.border), s.Background(shell.card),
 		s.Padding(12, 8), s.Gap(5)).
 		Children(func() {
-			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Gap(shell.gap2), s.Align(s.Center)).Children(func() {
 				ui.Column().Style(s.Grow(1), s.GapY(2)).Children(func() {
 					ui.Text(func() string {
 						return textOr(it.bookname.Get(), filepath.Base(it.path))
@@ -148,9 +148,9 @@ func (a *app) viewQueueDetail() {
 				ui.TextInput(it.author)
 
 				ui.Text("输出目录").Style(labelStyle)
-				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Row().Style(s.Gap(shell.gap2), s.Align(s.Center)).Children(func() {
 					ui.Text(func() string { return textOr(it.out.Get(), "(未识别)") }).
-						Style(s.FontSize(12), s.TextColor(shell.textSoft), s.Grow(1))
+						Style(s.FontSize(shell.fontXs), s.TextColor(shell.textSoft), s.Grow(1))
 					ui.Button("选择").OnClick(func() { a.pickOutDir(it) })
 				})
 
@@ -160,7 +160,7 @@ func (a *app) viewQueueDetail() {
 				ui.Select(it.encoding, encodings)
 
 				ui.Text("输出格式").Style(labelStyle)
-				ui.Row().Style(s.Gap(12)).Children(func() {
+				ui.Row().Style(s.Gap(shell.gap3)).Children(func() {
 					ui.Checkbox(it.epub, "epub")
 					ui.Checkbox(it.azw3, "azw3")
 					ui.Checkbox(it.mobi, "mobi")
@@ -172,7 +172,7 @@ func (a *app) viewQueueDetail() {
 						return "状态:" + it.status.Get()
 					}
 					return "状态:" + it.status.Get() + " — " + notice
-				}).Style(s.FontSize(12), s.TextColor(shell.dangerFg))
+				}).Style(s.FontSize(shell.fontXs), s.TextColor(shell.dangerFg))
 			})
 		})
 }

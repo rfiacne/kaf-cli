@@ -18,9 +18,9 @@ func (a *app) navRail() {
 		s.Background(shell.rail), s.BorderWidth(1), s.BorderColor(shell.border),
 		s.Padding(12), s.GapY(4),
 	).Children(func() {
-		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Padding(4), s.PaddingY(8)).Children(func() {
+		ui.Row().Style(s.Gap(shell.gap2), s.Align(s.Center), s.Padding(4), s.PaddingY(8)).Children(func() {
 			ui.Box().Style(
-				s.Width(22), s.Height(22), s.Radius(6), s.Background(shell.accent),
+				s.Width(22), s.Height(22), s.Radius(shell.radiusMd), s.Background(shell.accent),
 				s.Align(s.Center), s.Justify(s.Center),
 			).Children(func() {
 				// 设计稿品牌位是 lucide 的书本图标;颜色跟着文字色走,这里要白。
@@ -48,9 +48,9 @@ func (a *app) navRail() {
 			s.BorderStyle(s.Dashed),
 			s.Hover(s.Background(shell.activeBg)),
 		).Children(func() {
-			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Gap(shell.gap15), s.Align(s.Center)).Children(func() {
 				icon("file-plus", 13)
-				ui.Text("添加 / 拖入 TXT").Style(s.FontSize(12), s.FontWeight(s.Bold),
+				ui.Text("添加 / 拖入 TXT").Style(s.FontSize(shell.fontXs), s.FontWeight(s.Bold),
 					s.TextColor(shell.activeFg))
 			})
 			ui.Text("自动识别编码与书名").Style(s.FontSize(10), mutedStyle)
@@ -66,8 +66,8 @@ func (a *app) navRail() {
 func (a *app) navItem(idx int, label, iconName string) {
 	on := func() bool { return a.page.Get() == idx }
 	ui.Row().Style(
-		s.Width(s.Fill), s.Padding(6, 12), s.Gap(8), s.Align(s.Center),
-		s.Radius(6),
+		s.Width(s.Fill), s.Padding(6, 12), s.Gap(shell.gap2), s.Align(s.Center),
+		s.Radius(shell.radiusMd),
 		s.Hover(s.Background(shell.activeBg)),
 		s.Background(func() s.Color {
 			if on() {
@@ -117,13 +117,13 @@ func (a *app) bottomBar() {
 		// 设计稿底栏按钮带图标:停止是方框,开始是三角。
 		// Button("") 保留 children,图标和文字就是同一个按钮的两块内容。
 		ui.Button("").Disabled(func() bool { return !a.running.Get() }).OnClick(a.stopAll).
-			Style(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center)).
+			Style(s.Direction(s.Horizontal), s.Gap(shell.gap15), s.Align(s.Center)).
 			Children(func() {
 				icon("square", 12)
 				ui.Text("停止")
 			})
 		ui.PrimaryButton("").Disabled(func() bool { return !a.readyToStart() }).OnClick(a.start).
-			Style(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center)).
+			Style(s.Direction(s.Horizontal), s.Gap(shell.gap15), s.Align(s.Center)).
 			Children(func() {
 				icon("play", 12)
 				ui.Text("开始转换")

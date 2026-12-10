@@ -71,7 +71,7 @@ func (a *app) designForm(it *queueItem) {
 					return "已选:" + path
 				}
 				return "没用本地图片"
-			}).Style(s.FontSize(12), s.TextColor(shell.textMuted))
+			}).Style(s.FontSize(shell.fontXs), s.TextColor(shell.textMuted))
 		})
 		ui.Text("orly 主题色 -cover-orly-color(1-16 或 #hex,留空随机)").Style(labelStyle)
 		ui.TextInput(it.orlyColor)
@@ -97,10 +97,10 @@ func (a *app) designForm(it *queueItem) {
 			ui.Button("选 CSS 文件").OnClick(func() { a.pickCSS(it) })
 			ui.Button("清除").OnClick(func() { it.cssFile.Set("") })
 			ui.Text(func() string { return textOr(it.cssFile.Get(), "只用内置样式") }).
-				Style(s.FontSize(12), s.TextColor(shell.textMuted))
+				Style(s.FontSize(shell.fontXs), s.TextColor(shell.textMuted))
 		})
 		ui.Text("样式文件会被原样追加到默认样式之后,优先级高于命令行里的 -custom-css。").
-			Style(s.FontSize(12), s.LineHeight(1.6), s.TextColor(shell.textMuted))
+			Style(s.FontSize(shell.fontXs), s.LineHeight(1.6), s.TextColor(shell.textMuted))
 	})
 }
 
@@ -146,7 +146,7 @@ func coverCardStyle(align string) s.Attr {
 	}
 	return s.Of(s.Width(240), s.MaxHeight(320), s.Radius(10), s.BorderWidth(1),
 		s.BorderColor(shell.border), s.Background(shell.panel),
-		s.Padding(18, 16), s.Gap(6), s.Justify(s.Center), s.Align(x))
+		s.Padding(18, 16), s.Gap(shell.gap15), s.Justify(s.Center), s.Align(x))
 }
 
 // pickCover 选一张本地图片当封面。选了就以它为准,盖过下拉里的三种模式。

@@ -6,7 +6,7 @@ import (
 )
 
 // 规则正文很长(默认的正则尤其如此),得允许换行。
-var ruleStyle = s.Of(s.FontSize(12), s.Wrap(true), s.LineHeight(1.6),
+var ruleStyle = s.Of(s.FontSize(shell.fontXs), s.Wrap(true), s.LineHeight(1.6),
 	s.TextColor(shell.textSoft))
 
 // viewChapters 是第二页:章节正则与试解析。四格规则对应命令行的
@@ -75,12 +75,12 @@ func (a *app) chapterForm(it *queueItem) {
 		})
 		ui.Text("章节列表").Style(labelStyle)
 		// 外层整页已经能滚,这里就给个封顶高度,不然套娃滚动会互相抢。
-		ui.ScrollView().Style(s.MaxHeight(200), s.Width(s.Fill), s.Radius(6), s.BorderWidth(1),
+		ui.ScrollView().Style(s.MaxHeight(200), s.Width(s.Fill), s.Radius(shell.radiusMd), s.BorderWidth(1),
 			s.BorderColor(shell.border), s.Background(shell.panel), s.Padding(10, 12)).
 			Children(func() {
 				ui.Text(func() string {
 					return textOr(it.parseList.Get(), "点「试解析」后,这里列出识别到的章节标题。")
-				}).Style(s.FontSize(12), s.LineHeight(1.7))
+				}).Style(s.FontSize(shell.fontXs), s.LineHeight(1.7))
 			})
 	})
 }

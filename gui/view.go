@@ -11,8 +11,8 @@ var (
 	brandStyle   = s.Of(s.FontSize(15), s.FontWeight(s.Bold))
 	sectionStyle = s.Of(s.FontSize(15), s.FontWeight(s.Bold))
 	mutedStyle   = s.TextColor(s.Palette.TextMuted)
-	panelStyle   = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(4), s.Gap(8))
-	contentStyle = s.Of(s.Grow(1), s.Height(s.Fill), s.Padding(20), s.Gap(12))
+	panelStyle   = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(4), s.Gap(shell.gap2))
+	contentStyle = s.Of(s.Grow(1), s.Height(s.Fill), s.Padding(20), s.Gap(shell.gap3))
 )
 
 // view 是窗口的全部内容,窗口打开时运行一次。

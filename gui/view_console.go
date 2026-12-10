@@ -146,10 +146,10 @@ func (a *app) viewConsole() {
 	ui.Column().Style(s.Grow(1), s.GapY(10)).Children(func() {
 		formCard("命令预览", func() {
 			// 命令行可能很长,黑底块里让它自己换行。
-			ui.Text(a.cliText).Style(s.Of(s.FontSize(12), s.Wrap(true), s.LineHeight(1.6),
+			ui.Text(a.cliText).Style(s.Of(s.FontSize(shell.fontXs), s.Wrap(true), s.LineHeight(1.6),
 				s.Font("JetBrains Mono"),
 				s.TextColor(shell.consoleFg), s.Background(shell.consoleBg),
-				s.Radius(6), s.Padding(10, 12)))
+				s.Radius(shell.radiusMd), s.Padding(10, 12)))
 			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
 				// 设计稿在顶栏行内和底栏各给了一个复制入口;这里先放行内一个。
 				ui.Button("复制 CLI").OnClick(a.copyCLI)
@@ -175,16 +175,16 @@ func (a *app) copyCLI() {
 // 不用 formCard:这一张要吃掉页面剩余高度(Grow),让日志框自己滚。
 func (a *app) consolePane() {
 	ui.Box().Style(s.Grow(1), s.Width(s.Fill), s.MarginY(5), s.Radius(shell.cardR), s.BorderWidth(1),
-		s.BorderColor(shell.border), s.Background(shell.card), s.Padding(14, 12), s.Gap(6)).
+		s.BorderColor(shell.border), s.Background(shell.card), s.Padding(14, 12), s.Gap(shell.gap15)).
 		Children(func() {
 			ui.Text("运行日志").Style(cardTitleStyle)
-			ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.Radius(6), s.BorderWidth(1),
+			ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.Radius(shell.radiusMd), s.BorderWidth(1),
 				s.BorderColor(shell.border), s.Background(shell.consoleBg), s.Padding(10, 12)).
 				Children(func() {
-					ui.Text(a.console.display).Style(s.Of(s.FontSize(12),
+					ui.Text(a.console.display).Style(s.Of(s.FontSize(shell.fontXs),
 						s.Font("JetBrains Mono"), s.TextColor(shell.consoleFg)))
 				})
-			ui.Row().Style(s.Gap(8)).Children(func() {
+			ui.Row().Style(s.Gap(shell.gap2)).Children(func() {
 				ui.Button("清空日志").OnClick(a.console.Clear)
 				ui.Text(a.countText).Style(mutedStyle)
 			})
