@@ -25,8 +25,8 @@
 1. **原生标题栏**:设计稿是浅色自绘顶栏;现为系统标题栏。beta.6 无标题栏自绘
    API(grep TitleBarEffect 无命中),完全自绘需隐藏系统栏再画三键,工作量大收益
    小;决定接受系统标题栏。
-2. **封面/CSS 的 Dialog.Open 失败仍静默**(`view_queue.go` `pickOutDir` 同款):
-   `pickFiles` 已在 d0b4c05 留痕,另两处待同款处理(小)。
+2. ~~封面/CSS 的 Dialog.Open 失败仍静默~~:二轮 `ce5fb01` 已把三处(输出目录/封面/CSS)
+   拆「取消」与「报错」并写入运行日志,见下方「复验发现」缺陷 4;本节实际只剩标题栏一条。
 
 ## 能力边界修正(逐条对 module cache 复核)
 
@@ -65,7 +65,7 @@
 ## 构建备注
 
 - gui 是独立模块:`cd gui && go build ./... && go vet ./... && go test ./...`
-  (54 个全绿,二轮新增 TestQueueListShowsEveryBook)。
+  (55 个全绿:二轮新增 TestQueueListShowsEveryBook,三轮新增 TestFontMetricsProveRendering)。
 - 本工作树 `just gui-build` 正常;主检出 G:/Projects 的旧产物曾被外部进程僵尸句柄
   锁定,与本树无关。
 
@@ -89,9 +89,64 @@
 - [x] 字体证据(`ea725c3`):`registerFonts()`(`fonts.go:27` `ui.RegisterFont(data,"")`)
   → `ui.FontFamilies()` 含 "Inter"/"JetBrains Mono" → `theme.go:116 t.Font="Inter"` 经
   `view.go:30 SetTheme` 下发生效。口径:**已注册且可解析,未证明排版器实际用该字族渲染**
-  (无像素级字形断言)。
+  (无像素级字形断言)。**三轮 `1e57730` 已升级为「生效已证明」,见「三轮:字体生效证据」。**
 
 视觉证据:`docs/plans/shots/impl2-queue-queued.png`(排队态,对应缺陷 1/2/3)、
 `docs/plans/shots/impl2-queue-running.png`(转换中,10 本队列 已完成/转换中/就绪 三态)。
 均为 `PrintWindow`+`PW_RENDERFULLCONTENT` 客户区截图(1164×721,55/72 KB),产物为
 `gui/build/windows-amd64/kaf-cli.exe`(19:48:49)。
+
+## 三轮:字体生效证据(2026-12-10,提交 `1e57730`)
+
+**结论:字体生效已证明**——`Inter` 与 `JetBrains Mono` 确实参与排版与字形渲染,
+不是静默回退系统默认(字形级断言,取代上一轮「已注册可解析」口径)。
+
+方法(`gui/fonts_metric_test.go`):在 `ui.NewTesterWith` 的真实文本后端上渲染
+`Row(Text(...))`,`tt.Find` 取自然宽比较字族度量。两个坑:`ui.NewTester` 是假文本
+后端(任何文本宽度恒等于 tester 宽度,量不出字体差异);裸 `Text` 在根容器会被
+拉满整行,必须包 `ui.Row().Children(...)` 取自然宽。
+
+实测(@16px 混排串 "Halo 0O1l 章节 123" / 等宽探针串对):
+
+```
+默认=136.96094  Inter=138.70312  Mono=166.40001
+Mono  "0O1lIl10"=76.8 "OOOOOOOO"=76.8 | Inter "0O1lIl10"=57.484375 "OOOOOOOO"=97.875
+```
+
+三个字族两两有宽度差 → family 真进排版;Mono 下 8 字符两串严格相等(8×9.6 等宽
+advance),Inter 下明显不等(比例字面)→ JetBrains Mono 以真实等宽字面在渲染。
+CLI 命令预览(`view_console.go` `s.Font("JetBrains Mono")`)因此确认等宽,与设计稿
+`#cli-preview` 的 `font-mono` 同款,无需再改。
+
+## 样式 token 对照表(2026-12-10,提交 `0d2cf8c`)
+
+`gui/theme.go` 的 `shell` 是唯一 token 表;出处 = 设计稿实际使用的 Tailwind 类与
+grep 计数(设计稿走 Tailwind CDN 3.4.17,无 `tailwind.config` 覆盖,数值即官方
+默认刻度)。等值收编 `view_*.go`/`shell.go` 字面量 32 处,零视觉变化。
+
+| token | 值 | 设计稿出处 |
+| --- | --- | --- |
+| shell.accent | #2563eb | blue-600 ×20 |
+| shell.activeBg | #eff6ff | blue-50 ×7 |
+| shell.textMuted / waitFg | #64748b | slate-500 ×19 |
+| shell.okFg | #059669 | emerald-600 ×1 |
+| shell.okBg | #ecfdf5 | emerald-50 ×3 |
+| shell.danger | #dc2626 | red-600 ×1 |
+| shell.dangerBg | #fef2f2 | red-50 ×1 |
+| shell.waitBg | #f1f5f9 | slate-100 ×3 |
+| shell.cardR | 8 | rounded-lg ×10 |
+| shell.radiusMd | 6 | rounded-md ×12 |
+| shell.pillR | 999 | rounded-full ×8(Tailwind 9999px 等效) |
+| shell.fontXs | 12 | text-xs ×35 |
+| shell.gap2 | 8 | gap-2 ×18 |
+| shell.gap3 | 12 | gap-3 ×5 |
+| shell.gap15 | 6 | gap-1.5 ×8 |
+
+与协调方 token 清单的出入(以设计稿原文为准,已在 `theme.go` 注释同步):
+
+- `text-sm(14)` / `text-base(16)` 在设计稿 **0 次使用**,不设档位;桌面密度的
+  13/15 字号无稿内刻度,相关字面量保留原位并注明。
+- `p-4(16)` 设计稿 ×6,但 gui 现用卡片内边距为 14/18/20(二轮截图定的节奏),
+  强行套 16 会造成视觉回归,不设该档。
+- CLI 命令预览设计稿是 `text-[11px]`,gui 现用 fontXs=12(差 1px,记录不改动)。
+- 协调方 8 个十六进制值与设计稿 Tailwind 默认色板逐条一致,无誊写错误。
