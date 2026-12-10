@@ -41,6 +41,9 @@ var shell = struct {
 	radiusMd   float32 // 小圆角 = rounded-md ×12(6px):按钮、代码块、内嵌面板
 	pillR      float32 // 胶囊圆角 = rounded-full ×8(Tailwind 9999px,999 等效)
 	fontXs     float32 // 小字 = text-xs ×35(12px);text-sm/text-base 设计稿未用
+	fontMicro  float32 // 微字 = text-[11px] ×24(11px):表单标签、说明行、CLI 预览
+	fontMini   float32 // 极小字 = text-[10px] ×9(10px):pill、副标题、状态点计数
+	fontNano   float32 // 微毫字 = text-[9px] ×1(9px):设计稿只用在封面卡右下角的「EPUB」角标
 	gap2       float32 // 间距 = gap-2 ×18(8px)
 	gap3       float32 // 间距 = gap-3 ×5(12px)
 	gap15      float32 // 间距 = gap-1.5 ×8(6px):图标与文字之间
@@ -73,6 +76,9 @@ var shell = struct {
 	radiusMd:   6,
 	pillR:      999,
 	fontXs:     12,
+	fontMicro:  11,
+	fontMini:   10,
+	fontNano:   9,
 	gap2:       8,
 	gap3:       12,
 	gap15:      6,
@@ -96,10 +102,11 @@ func statusPillColors(status string) (fg, bg s.Color) {
 	}
 }
 
-// pillStyle 把状态文字包成设计稿那种圆角小胶囊。颜色跟着状态走,
+// pillStyle 把状态文字包成设计稿那种圆角小胶囊。字号 = 设计稿队列行 pill 的
+// text-[10px]。颜色跟着状态走,
 // 所以两个颜色属性给的是函数:MyGo 会在跟踪里取值,状态一变就重画。
 func pillStyle(status *ui.Signal[string]) s.Attr {
-	return s.Of(s.FontSize(11), s.Padding(8, 3), s.Radius(shell.pillR),
+	return s.Of(s.FontSize(shell.fontMini), s.Padding(8, 3), s.Radius(shell.pillR),
 		s.TextColor(func() s.Color {
 			fg, _ := statusPillColors(status.Get())
 			return fg
@@ -110,8 +117,8 @@ func pillStyle(status *ui.Signal[string]) s.Attr {
 		}))
 }
 
-// cardTitleStyle 是卡片题头的小标题。
-var cardTitleStyle = s.Of(s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(shell.textStrong))
+// cardTitleStyle 是卡片题头的小标题 = 设计稿卡题的 text-xs font-semibold。
+var cardTitleStyle = s.Of(s.FontSize(shell.fontXs), s.FontWeight(s.Bold), s.TextColor(shell.textStrong))
 
 // formCard 是设计稿里的设置卡:白底圆角,题头在上,设置项在里。
 // 正则、排版、CLI 三页都按这个摆,表单页看起来才是同一个应用。

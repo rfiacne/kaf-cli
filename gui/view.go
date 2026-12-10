@@ -8,8 +8,8 @@ import (
 // 样式在这里定义一次,各页复用。颜色一律取自 shell (theme.go),
 // 别在控件上现写色号。
 var (
-	brandStyle   = s.Of(s.FontSize(15), s.FontWeight(s.Bold))
-	sectionStyle = s.Of(s.FontSize(15), s.FontWeight(s.Bold))
+	brandStyle   = s.Of(s.FontSize(15), s.FontWeight(s.Bold)) // 品牌字;设计稿品牌位没给独立字号,桌面端自定——差异记在 gap.md
+	sectionStyle = cardTitleStyle                             // 页面标题 = 设计稿卡题的 text-xs font-semibold
 	mutedStyle   = s.TextColor(s.Palette.TextMuted)
 	panelStyle   = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(4), s.Gap(shell.gap2))
 	contentStyle = s.Of(s.Grow(1), s.Height(s.Fill), s.Padding(20), s.Gap(shell.gap3))

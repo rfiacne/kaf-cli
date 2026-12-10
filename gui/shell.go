@@ -28,8 +28,10 @@ func (a *app) navRail() {
 			})
 			ui.Column().Style(s.GapY(1)).Children(func() {
 				ui.Text("kaf-cli").Style(brandStyle)
+				// 设计稿品牌位只有图标与名字,没这行副标题;桌面端补的格式提示,
+				// 取稿内最弱字色 slate-400,字号比副标题 10 再低一档——差异记在 gap.md。
 				ui.Text("TXT → EPUB / AZW3 / MOBI").
-					Style(s.FontSize(9), s.TextColor(shell.textFaint))
+					Style(s.FontSize(shell.fontNano), s.TextColor(shell.textFaint))
 			})
 		})
 
@@ -50,13 +52,13 @@ func (a *app) navRail() {
 		).Children(func() {
 			ui.Row().Style(s.Gap(shell.gap15), s.Align(s.Center)).Children(func() {
 				icon("file-plus", 13)
-				ui.Text("添加 / 拖入 TXT").Style(s.FontSize(shell.fontXs), s.FontWeight(s.Bold),
+				ui.Text("添加 / 拖入 TXT").Style(s.FontSize(shell.fontMicro), s.FontWeight(s.Bold),
 					s.TextColor(shell.activeFg))
 			})
-			ui.Text("自动识别编码与书名").Style(s.FontSize(10), mutedStyle)
+			ui.Text("自动识别编码与书名").Style(s.FontSize(shell.fontMini), mutedStyle)
 		}).OnClick(a.pickFiles)
 		ui.Text("转换在本进程内由 kaf-cli 完成").
-			Style(s.FontSize(9), s.TextColor(shell.textFaint), s.Padding(4))
+			Style(s.FontSize(shell.fontMini), s.TextColor(shell.textFaint), s.Padding(4))
 	})
 }
 
@@ -84,12 +86,12 @@ func (a *app) navItem(idx int, label, iconName string) {
 		s.When(on, s.FontWeight(s.Bold)),
 	).OnClick(func() { a.page.Set(idx) }).Children(func() {
 		icon(iconName, 14)
-		ui.Text(label).Style(s.FontSize(13))
+		ui.Text(label).Style(s.FontSize(shell.fontXs))
 		if idx == 0 {
-			// 队列条数徽章:设计稿在「转换队列」右侧那个小圆角计数。
+			// 队列条数徽章:设计稿在「转换队列」右侧那个小圆角计数,
+			// 字号 = 其 text-[10px] font-mono。
 			ui.Text(func() string { return strconv.Itoa(a.count()) }).Style(
-				s.FontSize(10), mutedStyle,
-				s.Background(shell.panel), s.Radius(7), s.PaddingX(6),
+				s.FontSize(shell.fontMini), s.Font("JetBrains Mono"), mutedStyle,
 			)
 		}
 	})
@@ -112,7 +114,7 @@ func (a *app) bottomBar() {
 		}))
 		ui.Text(a.statusText).Style(mutedStyle)
 		ui.ProgressBar(a.percent).Style(s.Width(140))
-		ui.Text(a.countText).Style(s.FontSize(11), s.TextColor(shell.textFaint))
+		ui.Text(a.countText).Style(s.FontSize(shell.fontMicro), s.TextColor(shell.textFaint))
 		ui.Spacer()
 		// 设计稿底栏按钮带图标:停止是方框,开始是三角。
 		// Button("") 保留 children,图标和文字就是同一个按钮的两块内容。
@@ -120,13 +122,13 @@ func (a *app) bottomBar() {
 			Style(s.Direction(s.Horizontal), s.Gap(shell.gap15), s.Align(s.Center)).
 			Children(func() {
 				icon("square", 12)
-				ui.Text("停止")
+				ui.Text("停止").Style(s.FontSize(shell.fontMicro))
 			})
 		ui.PrimaryButton("").Disabled(func() bool { return !a.readyToStart() }).OnClick(a.start).
 			Style(s.Direction(s.Horizontal), s.Gap(shell.gap15), s.Align(s.Center)).
 			Children(func() {
 				icon("play", 12)
-				ui.Text("开始转换")
+				ui.Text("开始转换").Style(s.FontSize(shell.fontXs))
 			})
 	})
 }

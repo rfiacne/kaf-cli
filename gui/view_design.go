@@ -71,7 +71,7 @@ func (a *app) designForm(it *queueItem) {
 					return "已选:" + path
 				}
 				return "没用本地图片"
-			}).Style(s.FontSize(shell.fontXs), s.TextColor(shell.textMuted))
+			}).Style(s.FontSize(shell.fontMini), s.TextColor(shell.textMuted))
 		})
 		ui.Text("orly 主题色 -cover-orly-color(1-16 或 #hex,留空随机)").Style(labelStyle)
 		ui.TextInput(it.orlyColor)
@@ -97,25 +97,26 @@ func (a *app) designForm(it *queueItem) {
 			ui.Button("选 CSS 文件").OnClick(func() { a.pickCSS(it) })
 			ui.Button("清除").OnClick(func() { it.cssFile.Set("") })
 			ui.Text(func() string { return textOr(it.cssFile.Get(), "只用内置样式") }).
-				Style(s.FontSize(shell.fontXs), s.TextColor(shell.textMuted))
+				Style(s.FontSize(shell.fontMicro), s.TextColor(shell.textMuted))
 		})
 		ui.Text("样式文件会被原样追加到默认样式之后,优先级高于命令行里的 -custom-css。").
-			Style(s.FontSize(shell.fontXs), s.LineHeight(1.6), s.TextColor(shell.textMuted))
+			Style(s.FontSize(shell.fontMicro), s.LineHeight(1.6), s.TextColor(shell.textMuted))
 	})
 }
 
 // coverPreview 只是个示意卡片:看书名作者在对齐方式下摆得顺不顺眼。
+// 字号照设计稿 mini-cover:书名 text-xs 粗体、作者 text-[10px]。
 // 真的 orly 封面要联网生成,这里不提前拉网络。
 func (a *app) coverPreview(it *queueItem) {
 	ui.Dynamic(func() {
 		ui.Column().Style(coverCardStyle(it.align.Get())).Children(func() {
 			ui.Text(func() string { return textOr(it.bookname.Get(), "书名") }).
-				Style(s.FontSize(20), s.FontWeight(s.Bold), s.LineHeight(1.4))
+				Style(s.FontSize(shell.fontXs), s.FontWeight(s.Bold), s.LineHeight(1.4))
 			ui.Text(func() string { return textOr(it.author.Get(), "作者") }).
-				Style(s.FontSize(13), s.Opacity(0.8))
+				Style(s.FontSize(shell.fontMini), s.Opacity(0.8))
 			ui.Divider()
 			ui.Text(func() string { return a.coverLine(it) }).
-				Style(s.FontSize(11), s.Opacity(0.75))
+				Style(s.FontSize(shell.fontMini), s.Opacity(0.75))
 		})
 	})
 }

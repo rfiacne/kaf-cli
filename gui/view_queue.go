@@ -14,7 +14,7 @@ import (
 var (
 	cardStyle = s.Of(s.Radius(shell.cardR), s.BorderWidth(1), s.BorderColor(shell.border),
 		s.Background(shell.card))
-	labelStyle = s.Of(s.FontSize(shell.fontXs), s.TextColor(shell.textMuted))
+	labelStyle = s.Of(s.FontSize(shell.fontMicro), s.TextColor(shell.textMuted))
 )
 
 // viewQueue 是第一页:左边排队顺序,右边选中那本书的元数据。
@@ -35,9 +35,9 @@ func (a *app) viewQueueList() {
 		// 复验缺陷 3:设计稿在列顶是「待处理文件列表」标题 + 右侧「清空」,
 		// 补上它,竖直节奏从这里起头,不留悬空带。
 		ui.Row().Style(s.Gap(shell.gap2), s.Align(s.Center)).Children(func() {
-			ui.Text("待处理文件列表").Style(sectionStyle)
+			ui.Text("待处理文件列表").Style(cardTitleStyle)
 			ui.Spacer()
-			ui.Button("清空").OnClick(a.clear)
+			ui.Button("清空").Style(s.FontSize(shell.fontMicro)).OnClick(a.clear)
 		})
 		ui.Row().Style(s.Gap(shell.gap2)).Children(func() {
 			// 带图标的加号按钮;文案不变,测试按它点按钮。
@@ -45,9 +45,9 @@ func (a *app) viewQueueList() {
 				Style(s.Direction(s.Horizontal), s.Gap(shell.gap15), s.Align(s.Center)).
 				Children(func() {
 					icon("file-plus", 12)
-					ui.Text("添加 TXT")
+					ui.Text("添加 TXT").Style(s.FontSize(shell.fontMicro))
 				})
-			ui.Button("移除").OnClick(a.removeSelected)
+			ui.Button("移除").Style(s.FontSize(shell.fontMicro)).OnClick(a.removeSelected)
 		})
 
 		// 复验缺陷 1:旧版这块带 Grow(1),和列表平分竖直空间,列表视口被压成
@@ -62,13 +62,13 @@ func (a *app) viewQueueList() {
 						return "把 .txt 拖进来,或点上面的「添加 TXT」"
 					}
 					return "拖到这里继续添加"
-				}).Style(s.FontSize(13))
+				}).Style(s.FontSize(shell.fontMicro))
 				ui.Text(func() string {
 					if a.count() == 0 {
 						return "队列为空。书名按文件名识别,作者沿用默认值,都可以改。"
 					}
 					return "拖动行可以调整转换顺序。"
-				}).Style(labelStyle)
+				}).Style(s.FontSize(shell.fontMini), s.TextColor(shell.textMuted))
 			}).
 			OnFileDrop(a.dropFiles)
 
@@ -97,8 +97,8 @@ func (a *app) queueRow(it queueItem) {
 				ui.Column().Style(s.Grow(1), s.GapY(2)).Children(func() {
 					ui.Text(func() string {
 						return textOr(it.bookname.Get(), filepath.Base(it.path))
-					}).Style(s.FontSize(13), s.TextColor(shell.textStrong))
-					ui.Text(func() string { return a.rowNotice(it) }).Style(labelStyle)
+					}).Style(s.FontSize(shell.fontXs), s.TextColor(shell.textStrong))
+					ui.Text(func() string { return a.rowNotice(it) }).Style(s.FontSize(shell.fontMini), s.TextColor(shell.textMuted))
 				})
 				// 状态 pill 跟着状态换色,是「这本到哪了」最直接的可见入口。
 				ui.Text(func() string { return it.status.Get() }).Style(pillStyle(it.status))
@@ -138,7 +138,7 @@ func (a *app) viewQueueDetail() {
 			// 字段各自绑自己的信号,所以改一个字段不会重画整页。
 			ui.DynamicOn(a.selected, func(it *queueItem) {
 				if it == nil {
-					ui.Text("选中一本书后在这里改书名、作者与输出目录。").Style(s.FontSize(13))
+					ui.Text("选中一本书后在这里改书名、作者与输出目录。").Style(s.FontSize(shell.fontXs))
 					return
 				}
 
@@ -172,7 +172,7 @@ func (a *app) viewQueueDetail() {
 						return "状态:" + it.status.Get()
 					}
 					return "状态:" + it.status.Get() + " — " + notice
-				}).Style(s.FontSize(shell.fontXs), s.TextColor(shell.dangerFg))
+				}).Style(s.FontSize(shell.fontMicro), s.TextColor(shell.dangerFg))
 			})
 		})
 }
