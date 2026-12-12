@@ -206,3 +206,94 @@ token 表因此补齐四档：`fontXs=12` / `fontMicro=11` / `fontMini=10` / `fo
    1px 观感；行高/颜色已对。
 3. 设计稿全文**唯一**的 9px 是封面右下角的「EPUB」角标，gui 没这个元素，所以 `fontNano`
    现在只挂在品牌副标题上（原生标题栏仍见「剩余差距」第 1 条）。
+
+## 五轮：实机截图证据（2026-12-11）
+
+产物：既有 `gui/build/windows-amd64/kaf-cli.exe`（文件 mtime 2026-12-10 10:13:49，
+晚于 `5da3e8a` 提交时间 10:11:03，即已含字号对齐代码；见下方度量验证）。
+截图方法：窗口 `SetWindowPos` 到屏外 (-32000,-32000)，`PrintWindow`+
+`PW_RENDERFULLCONTENT=2` 只抓客户区（不走屏幕坐标，屏外不影响内容）；
+交互全部走 UIA Invoke/SelectionItem + Win32 消息（对话框填路径用
+`WM_SETTEXT`+`WM_GETTEXT` 断言，确认用 `BM_CLICK`），**零键盘模拟**；
+`APPDATA` 重定向到 `%TEMP%\kaf-r5\appdata`，owner 的 `preferences.json`
+全程未动（前后均 MISSING，该文件本机从未存在）；跑完 `kaf-cli` 进程数 0。
+
+| 截图 | 证明什么 |
+| --- | --- |
+| `shots/impl4-queue-empty.png` | 空态：拖放提示两行已降档（度量见下），空态提示语在位 |
+| `shots/impl4-queue-2.png` | 加书后：书名自动识别（`01-星海列车`）、就绪 pill、底栏「队列 2 本,就绪 2 本」 |
+| `shots/impl4-chapters-regex.png` | 正则页四格规则（默认值 11 档）+ 试解析命中 11 章列表 |
+| `shots/impl4-design-cover.png` | 封面页：对话框注入本地 cover.png 成功（已选路径 + 预览「封面:本地图片」） |
+| `shots/impl4-queue-10-running.png` | 队列 10 本含 running：2 已完成/1 转换中/7 就绪三态同框，徒章 10 |
+| `shots/impl4-cli-log.png` | 命令预览（mono）+ 运行日志 10/10（含 20001 章大书实测） |
+
+**字号实机度量（取代本无法执行的字节比对）**：mygo 是原生渲染，无内嵌
+HTML/CSS 可 diff（协调方建议的字节序列比对不适用）；UIA 的 FontSize/TextPattern
+也不暴露字号。改用 UIA BoundingRectangle + 100% DPI 下全角汉字「advance =
+字号」推算：导航「转换队列」4 字宽 48px → 12px；「待处理文件列表」7 字宽
+84px → 12px；空态提示行宽 255px，按 post-`5da3e8a` 公式 10×14汉字+11×6半角
++空格 ≈ 256px 吻合，12 档应得 ~307px，排除；拖放提示行宽 193px，11 档
+12汉字+6半角+空格 ≈ 193px 吻合，12 档应 ~210px，排除。→ 既有 exe 渲染的
+就是 12/11/10/9 新刻度。
+
+**新发现（非本轮引入，不计入字号验收）**：封面与排版页选中书后，页题
+「封面与排版」+副题被裁在视口上方不可见（内部 ScrollView 未 constrain 导致
+列溢出）；对比：同页空态（`impl-design-empty.png`）页题在位。一轮旧截图
+`impl-design-done.png` 已如此，非 `5da3e8a` 回归，另单处理。
+
+## 环境阻断：本机 Go 工具链崩溃 → 12-12 部分恢复，补跑绿灯（带串行前提）
+
+### 12-10 故障记录（历史）
+
+`go build` / `go vet` / `go test -race` / `go mod tidy` 全部失败于同一处：
+Go 在 `syscall.StartProcess` spawn `compile.exe` 时 `Exception 0xc0000005`，
+crash PC 反复落在 `msvcrt.dll`（PC=0x…5ab060 / 0x…5ab080，末两位不变、基址随
+ASLR 漂移）。复现矩阵：scoop go1.27.5 / 官方 go1.27.4(amd64) / go1.27.4(386)
+三套工具链，Orca 终端 / 计期任务 / 沙箱 shell 三种环境，均同故障；对照组：
+直接跑 `compile.exe -V` 正常、`notepad.exe` 正常、C/PowerShell spawn 正常。
+
+### 12-12 重启后复测：只恢复了串行，并发 spawn 仍崩
+
+owner 重启后复测结论：**串行 spawn 已恢复，并发 spawn 仍触发同一
+0xc0000005**（崩溃点与 12-10 完全同形：`syscall.CreateProcess` →
+msvcrt PC 尾号 b060/b080）。判据（独立 Go 压测程序，只 spawn
+`compile.exe -V`）：par=1×100 全过 exit 0；par=4 与 par=16 均当场崩 exit 2。
+对照组：par=32×400 spawn `cmd.exe` 与 gcc 均全过——坑不在 spawn 总量，
+在并发拉起工具链二进制。pi 沙箱 bash 与干净 Orca 管理员终端两处都能复现，
+不是沙箱现象；清空缓存后干净终端跑 `just gui-build`（默认并发）exit 2，
+设 `GOFLAGS=-p=1` 后 mygo 内部构建仍会崩（侥幸与否取决于缓存命中面）。
+疑点仍是 UniAccessAgent/UniAccessAgentDaemon 对 CreateProcess 的挂钩，
+只是重启后阈值从「必崩」退化为「并发崩」。**处置建议：管控服务重装/
+豁免前，Go 命令一律带 `-p=1`（或 `GOFLAGS=-p=1` 经 GOENV 临时文件下发，
+勿写 owner 的 go env 配置文件）。**
+
+### 12-12 补跑真实结果（串行前提，全部贴退出码）
+
+| 命令（gui/ 下） | 退出码 | 结果 |
+| --- | --- | --- |
+| `gofmt -l .` | 0 | 空输出（无需串行前提） |
+| `go vet ./...`（默认并发） | 2 | 仍崩 0xc0000005，两次复现 |
+| `go vet -p=1 ./...` | 0 | 通过，无输出 |
+| `go test -race -count=1 -p=1 ./...` | 0 | ok 5.210s，**-v 实数 55 PASS / 0 FAIL / 0 SKIP**，与静态 55 个 Test 函数一致（基线 41 → 55 ✓） |
+| `go mod tidy -diff` | 0 | 零 diff，`=> ../` 与 go-epub 两个 replace 原样保留 |
+| `just gui-build`（默认） | 2 | 崩 |
+| `GOENV=<临时文件 GOFLAGS=-p=1> just gui-build` | 0 | 成功，产物见下 |
+
+重建产物（`just gui-build` 写 `gui/build/windows-amd64/`，与 justfile 的
+`gui-build` 目标一致；根 `build` 目标才写 dist/）：
+
+- `gui/build/windows-amd64/kaf-cli.exe` 20,207,104 B，mtime 2026-12-12 10:49:06
+- `gui/build/windows-amd64/kaf-cli-setup-0.1.0-amd64.exe` 6,447,995 B，10:49:15
+
+新 exe 字号复测（离屏 UIA 全角宽度法，与五轮度量同法）：「转换队列」
+4 全角 W=48 → **12**；「待处理文件列表」7 全角 W=84 → **12**；空队列提示
+25 全角+2 半角 W=255 → **10**（12 档应 ≈306）；拖放提示 13 全角+11 半角
+W=193 → **11**（12 档应 ≈211，10 档应 ≈172）。品牌字 15 / 副题 9：新 exe
+空态整幅截图与 12-11 旧 exe 同屏截图逐像素 diff **diffpx=0**（1164×721），
+渲染零变化，档位不可能动过。owner prefs 哨兵本轮仍 PREF-BEFORE/AFTER=
+MISSING（两候选路径本机从不存在），APPDATA 全程隔离 `%TEMP%\kaf-r5`，
+跑完 kaf-cli 进程数 0。
+
+**一句话口径**：验收四命令 + 重建 + 字号复测在 `-p=1` 串行前提下全部真绿；
+默认并发下 `go vet`/`go build`/`just gui-build` 仍会崩，这不是代码问题，是
+本机管控软件残留，勿据此改代码或改 justfile。
