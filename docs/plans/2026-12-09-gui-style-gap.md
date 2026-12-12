@@ -239,7 +239,8 @@ HTML/CSS 可 diff（协调方建议的字节序列比对不适用）；UIA 的 F
 **新发现（非本轮引入，不计入字号验收）**：封面与排版页选中书后，页题
 「封面与排版」+副题被裁在视口上方不可见（内部 ScrollView 未 constrain 导致
 列溢出）；对比：同页空态（`impl-design-empty.png`）页题在位。一轮旧截图
-`impl-design-done.png` 已如此，非 `5da3e8a` 回归，另单处理。
+`impl-design-done.png` 已如此，非 `5da3e8a` 回归，另单处理。→ 已定位并修复，
+见文末「item17：封面与排版页题被盖」节。
 
 ## 环境阻断：scoop 版 go 并发 spawn 崩 → 改用官方安装包，默认并发全绿（2026-12-12，结论已更正）
 
@@ -326,3 +327,45 @@ MISSING（两候选路径本机从不存在），APPDATA 全程隔离 `%TEMP%\ka
 （`C:\Program Files\Go\bin`，已前置用户 PATH），冷缓存 + 默认并发全绿，
 不需要 `-p=1`；`0xc0000005` 只在 scoop 版 go 上出现，而它已从本机移除。
 下方 12-10 ~ 12-12 各节保留原文，口径以本节开头为准。
+
+## item17：封面与排版页题被表单盖死（2026-12-12 定位并修复）
+
+**现象（真实窗口，UIA BoundingRectangle，客户区 1164×721）**：队列选中
+一本书后切到「封面与排版」，页题「封面与排版」[224,24 916×15] 与副题
+[224,48 916×17] 被第一张卡「封面图」盖住——它量在 **[237,21]**，比页题还
+高 3px；整张表单从负 y 开始铺，滚轮怎么滚页题都回不来（空态无此病，
+「章节与正则」页有选中也无此病）。截图
+`shots/fix17-design-before-selected.png`：页题区整段消失。
+
+**根因（mygo v1.0.0-beta.6 源码级，非猜测）**：`view_design.go` 把
+`Row(Grow)`（表单 + 右侧封面预览卡）当页列的第三个孩子，而 mygo 的
+`ui.Row()` 底子自带 **`Align(Center)`**（`ui/engine.go:1976`），于是行里的
+ScrollView 不设 Height 时：① 跨轴不再 stretch
+（`ui/layout_flex.go:734` `stretch := k.align == style.Stretch && …` 为
+false）→ ② 跨轴按「内容自然高」量出（`layout_flex.go:746` 不 resolve →
+`layout_flex.go:905` natural sizes，实测 ≈958px > 行高）→ ③ 单行行高被钉回
+行自身高（`layout_flex.go:959` `lines[0].cross = crossSize`）→ ④ 居中摆放
+`room/2` 取负（`layout_flex.go:1105-1106` `case k.align == style.Center:
+crossOff = room / 2`），实测首行落在 **y=-76**（真窗 [-31992+224, -31969+1]，
+即视口顶之上）。盒高等于内容高 ⇒ 内部零溢出 ⇒ 滚轮空转。章节页的
+ScrollView 是列的直接孩子（Grow 给高），同窗对照正常。
+
+**修复（1 行，不动任何视觉刻度）**：`gui/view_design.go` 表单 ScrollView
+补 `s.Height(s.Fill)`，跨轴回到 resolve 路径、被行高 constrain，内部溢出
+出现、滚动恢复；行保持 Align(Center)，右侧预览卡仍垂直居中（与设计稿
+一致）。空态/有选中/切页 revisit 三态页题都在位。
+
+**修后实测（同一量法）**：「封面图」卡回到 **[237,94]**（章节页「正则
+规则」同为 [237,94]），页题/副题原位 [224,24]/[224,48] 不被盖；压窗到
+1164×561 后页题仍在位、「自定义样式表」[237,699] 裁在视口外——即溢出
+在滚动盒内部，不在页头上（`shots/fix17-design-after-selected.png`、
+`shots/fix17-design-after-shrink.png`）。离屏 Tester（同引擎滚动
+代码）：修复前首行 y=-76、滚轮 dy=0（滚不动）；修复后 y=51、下滚
+y=-202、上滚回 y=51。回归测试 `gui/view_design_scroll_test.go`
+（TestDesignHeaderStaysAboveForm）在修复前 FAIL（副题底边 y=67 > 首卡顶边
+y=30；滚轮 655→655 不动），修复后 PASS。
+
+**已知取证限制**：合成 WM_MOUSEWHEEL/SendInput 滚轮对本机真窗连正常
+的章节页都滚不动（harness 局限，与修复无关），故真窗侧只以
+BoundingRectangle + 截图为准，滚动行为以离屏 Tester 为准；滚动条不是 UIA
+节点、静图里也不可见（mygo 自绘），溢出与否一律以 BoundingRectangle 量。

@@ -21,7 +21,12 @@ func (a *app) viewDesign() {
 				return
 			}
 			ui.Row().Style(s.Grow(1), s.Gap(20)).Children(func() {
-				ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
+				// Height(Fill) 不能省:Row 的底子自带 Align(Center)(mygo
+				// engine.go:1976),不给高度的 ScrollView 会按内容自然高
+				// (layout_flex.go:905)被居中摆进行里(layout_flex.go:1105
+				// 的 room/2 是负数),整块盖到页题上方且自身不产生可滚
+				// 溢出——选中书后页题被盖、滚轮也滚不动就是这么来的。
+				ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 					a.designForm(it)
 				})
 				a.coverPreview(it)
