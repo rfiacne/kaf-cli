@@ -241,9 +241,37 @@ HTML/CSS 可 diff（协调方建议的字节序列比对不适用）；UIA 的 F
 列溢出）；对比：同页空态（`impl-design-empty.png`）页题在位。一轮旧截图
 `impl-design-done.png` 已如此，非 `5da3e8a` 回归，另单处理。
 
-## 环境阻断：本机 Go 工具链崩溃 → 12-12 部分恢复，补跑绿灯（带串行前提）
+## 环境阻断：scoop 版 go 并发 spawn 崩 → 改用官方安装包，默认并发全绿（2026-12-12，结论已更正）
 
-### 12-10 故障记录（历史）
+**更正后的结论（2026-12-12 实测定案，以下方为准）**：崩的不是「本机所有
+Go」，是 **scoop 版 go**（`C:\Users\YYZX-LIUWL\scoop\shims\go.exe`）：冷缓存
++ 默认并发 `go vet ./...` = `Exception 0xc0000005`，exit 2（协调方当日
+实测）；**官方安装包的 go**（`C:\Program Files\Go\bin\go.exe`，同为
+go1.27.5）冷缓存 + 默认并发 exit 0，`go test -race -count=1 ./...`
+（默认并发、全新 GOCACHE）= 55 PASS / 0 FAIL / 0 SKIP。所以 `-p=1`
+只是 scoop 版的绕法，不是必须；本机已把 `C:\Program Files\Go\bin`
+前置到用户 PATH（首项），新会话里 `go` 解析到官方版；已开着的旧会话
+（含本 agent 的 shell）PATH 缓存仍指向 scoop shim，脚本里宜写绝对路径。
+
+**2026-12-12 更正实测矩阵（gui/ 下，GOCACHE 指到空目录，全部官方 go、默认并发、无 -p）**：
+
+| 命令 | 退出码 | 结果 |
+| --- | --- | --- |
+| `C:\Program Files\Go\bin\gofmt.exe -l .` | 0 | 空输出 |
+| `C:\Program Files\Go\bin\go.exe vet ./...`（全新 GOCACHE） | 0 | 通过，无输出 |
+| `C:\Program Files\Go\bin\go.exe test -race -count=1 ./...`（全新 GOCACHE） | 0 | ok 5.172s，**55 PASS / 0 FAIL / 0 SKIP** |
+
+scoop 版 go 的对照（同一冷缓存 + 默认并发崩 exit 2）当日由协调方实测；
+本文作者复测时 scoop 的 go shim 已从本机移除（`scoop\shims` 与
+`scoop\apps\go` 下均已无 go，会话开始时 10:59 还在），无法二次复现，
+该行按「他测 + 下方历史记录」采信。
+
+以下为问题发生时的原始记录（12-10 ~ 12-12）。注意：12-10 矩阵里当时
+那套「官方 go1.27.4」也在崩，与今日官方 go1.27.5 的表现相反；安装包
+版本/重装等变量当时未隔离，今日实测以官方 go1.27.5 为准。**结论已
+更正，勿把旧口径当现状**。
+
+### 12-10 故障记录（历史，结论已更正）
 
 `go build` / `go vet` / `go test -race` / `go mod tidy` 全部失败于同一处：
 Go 在 `syscall.StartProcess` spawn `compile.exe` 时 `Exception 0xc0000005`，
@@ -252,7 +280,7 @@ ASLR 漂移）。复现矩阵：scoop go1.27.5 / 官方 go1.27.4(amd64) / go1.27
 三套工具链，Orca 终端 / 计期任务 / 沙箱 shell 三种环境，均同故障；对照组：
 直接跑 `compile.exe -V` 正常、`notepad.exe` 正常、C/PowerShell spawn 正常。
 
-### 12-12 重启后复测：只恢复了串行，并发 spawn 仍崩
+### 12-12 重启后复测：只恢复了串行，并发 spawn 仍崩（历史，结论已更正——崩的只是 scoop 版 go）
 
 owner 重启后复测结论：**串行 spawn 已恢复，并发 spawn 仍触发同一
 0xc0000005**（崩溃点与 12-10 完全同形：`syscall.CreateProcess` →
@@ -267,7 +295,7 @@ msvcrt PC 尾号 b060/b080）。判据（独立 Go 压测程序，只 spawn
 豁免前，Go 命令一律带 `-p=1`（或 `GOFLAGS=-p=1` 经 GOENV 临时文件下发，
 勿写 owner 的 go env 配置文件）。**
 
-### 12-12 补跑真实结果（串行前提，全部贴退出码）
+### 12-12 补跑真实结果（串行前提，全部贴退出码；同批命令换官方 go 默认并发即全绿，见顶部更正矩阵）
 
 | 命令（gui/ 下） | 退出码 | 结果 |
 | --- | --- | --- |
@@ -294,6 +322,7 @@ W=193 → **11**（12 档应 ≈211，10 档应 ≈172）。品牌字 15 / 副�
 MISSING（两候选路径本机从不存在），APPDATA 全程隔离 `%TEMP%\kaf-r5`，
 跑完 kaf-cli 进程数 0。
 
-**一句话口径**：验收四命令 + 重建 + 字号复测在 `-p=1` 串行前提下全部真绿；
-默认并发下 `go vet`/`go build`/`just gui-build` 仍会崩，这不是代码问题，是
-本机管控软件残留，勿据此改代码或改 justfile。
+**一句话口径（2026-12-12 更正）**：验收与构建直接走官方安装包的 go
+（`C:\Program Files\Go\bin`，已前置用户 PATH），冷缓存 + 默认并发全绿，
+不需要 `-p=1`；`0xc0000005` 只在 scoop 版 go 上出现，而它已从本机移除。
+下方 12-10 ~ 12-12 各节保留原文，口径以本节开头为准。
