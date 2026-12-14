@@ -18,8 +18,9 @@ func writeTXT(t *testing.T, name string) string {
 	return path
 }
 
-// 入队即识别:书名取文件名,作者沿用命令行的默认值,输出目录是 txt 所在目录。
-// 作者不是从文件名拆的——命令行也不拆,图形界面不在它之外另立标准。
+// 入队即识别:书名/作者优先从正文开头识别(这份夹具的正文没有元信息),
+// 回退到文件名的常见形态(「书名_作者」也算);输出目录是 txt 所在目录。
+// (旧版这里断言「作者不从文件名拆」,item24 后命令行与界面都会拆,口径同一处。)
 func TestAddPathsProbesEachBook(t *testing.T) {
 	a := newApp()
 	one := writeTXT(t, "人间词话_李煜.txt")
@@ -33,11 +34,11 @@ func TestAddPathsProbesEachBook(t *testing.T) {
 	}
 
 	it := a.items[0]
-	if got, want := it.bookname.Get(), "人间词话_李煜"; got != want {
+	if got, want := it.bookname.Get(), "人间词话"; got != want {
 		t.Errorf("书名 %q,想要 %q", got, want)
 	}
-	if got, want := it.author.Get(), newBook(one).Author; got != want {
-		t.Errorf("作者 %q,想要命令行的默认值 %q", got, want)
+	if got, want := it.author.Get(), "李煜"; got != want {
+		t.Errorf("作者 %q,想要文件名里拆出的 %q", got, want)
 	}
 	if got, want := it.out.Get(), filepath.Dir(one); got != want {
 		t.Errorf("输出目录 %q,想要 %q", got, want)

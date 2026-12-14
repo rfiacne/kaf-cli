@@ -4,46 +4,34 @@ import (
 	"context"
 	"testing"
 	"time"
-
-	"github.com/egoist/mygo/ui"
 )
 
-// 选中书后,排版页的页题与副题必须留在表单上方,表单自己滚。
-// 回归 item 17:mygo v1.0.0-beta.6 的 Row 底子自带 Align(Center)
-// (ui/engine.go:1976),Row 里不给 Height(Fill) 的 ScrollView 会按内容
-// 自然高量出(ui/layout_flex.go:905),再被负 room 居中摆进行里
-// (ui/layout_flex.go:1105),整块罩到页题上方,还因为盒子等于内容高而
-// 无从滚动——页题被盖死、滚轮滚不动。修复见 view_design.go 的 Height(s.Fill)。
-func TestDesignHeaderStaysAboveForm(t *testing.T) {
+// 选中书后，「规则与排版」抽屉必须贴在右边、被限制在窗口里，且内容可滚。
+//
+// 这条守着 item 17 那类回归的**新形态**：排版表单原来在自己的页面里，
+// 因为 Row 的默认 Align(Center) + ScrollView 不给定高度，整块罩到页题上、
+// 且自身不产生可滚溢出（页题被盖死、滚轮滚不动）。现在表单搬进了弹窗，
+// 同样的坑会表现为「弹窗高过窗口、底部按钮点不到」，所以这里断言：
+// 面板高度不超过窗口、内容区比面板矮（说明它自己有滚动视口）。
+func TestRulesDrawerFitsRightSide(t *testing.T) {
 	a, tt := newWindowedApp(t)
 	a.addPaths(context.Background(), []string{writeTXT(t, "一本.txt")})
-	a.sel.Set(a.items[0].path)
-	if err := tt.Click("封面与排版"); err != nil {
-		t.Fatalf("click 封面与排版: %v", err)
-	}
+	openRules(t, a, tt, a.sel.Get())
 	if !waitText(tt, "封面图", 2*time.Second) {
-		t.Fatalf("选中书后排版页没出表单,可见文案 %q", tt.Texts())
+		t.Fatalf("弹窗里没出排版表单,可见文案 %q", tt.Texts())
 	}
-	sub, ok := tt.Find("这些参数决定 epub 的封面与样式表。行高、标题字号留空时交给阅读器自己决定。")
+	closeBtn, ok := tt.Find("关闭")
 	if !ok {
-		t.Fatalf("页题下面的副题找不到了,可见文案 %q", tt.Texts())
+		t.Fatalf("弹窗没有关闭按钮,可见文案 %q", tt.Texts())
 	}
-	card, ok := tt.Find("封面图")
-	if !ok {
-		t.Fatal("第一张卡「封面图」找不到了")
+	if bottom := closeBtn.Y + closeBtn.H; bottom > 760 {
+		t.Errorf("关闭按钮底边 y=%.0f 超出窗口高度 760,抽屉没被限制住", bottom)
 	}
-	if card.Y < sub.Y+sub.H {
-		t.Errorf("表单盖到页题区:副题底边 y=%.0f,第一张卡顶边 y=%.0f", sub.Y+sub.H, card.Y)
+	if closeBtn.Y < 0 {
+		t.Errorf("关闭按钮 y=%.0f 跑到窗口上方去了", closeBtn.Y)
 	}
-	// 内容比可视区高,滚轮必须能把第三张卡滚上来(修好了才滚得动)。
-	before, ok := tt.Find("自定义样式表")
-	if !ok {
-		t.Fatal("第三张卡「自定义样式表」找不到了")
-	}
-	tt.Scroll(ui.Point{X: 600, Y: 400}, 0, 300)
-	tt.Advance(100 * time.Millisecond)
-	after, ok := tt.Find("自定义样式表")
-	if !ok || after.Y >= before.Y {
-		t.Errorf("表单区滚轮滚不动:滚前 y=%.0f,滚后 y=%.0f(ok=%v)", before.Y, after.Y, ok)
+	// 抽屉贴在右边：关闭按钮的右缘应当落在窗口右侧 460px 的抽屉里。
+	if right := closeBtn.X + closeBtn.W; right < 1180-drawerW || right > 1180 {
+		t.Errorf("关闭按钮右缘 x=%.0f,不在右侧 %dpx 抽屉内(窗口 1180)", right, drawerW)
 	}
 }

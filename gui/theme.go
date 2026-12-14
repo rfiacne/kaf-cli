@@ -37,18 +37,32 @@ var shell = struct {
 	waitBg     s.Color // slate-100 ×3,「待处理」pill 的底
 	consoleBg  s.Color // 日志面板的深色底
 	consoleFg  s.Color // 日志文字
-	cardR      float32 // 卡片圆角 = rounded-lg ×10(8px)
-	radiusMd   float32 // 小圆角 = rounded-md ×12(6px):按钮、代码块、内嵌面板
-	pillR      float32 // 胶囊圆角 = rounded-full ×8(Tailwind 9999px,999 等效)
-	fontXs     float32 // 小字 = text-xs ×35(12px);text-sm/text-base 设计稿未用
-	fontMicro  float32 // 微字 = text-[11px] ×24(11px):表单标签、说明行、CLI 预览
-	fontMini   float32 // 极小字 = text-[10px] ×9(10px):pill、副标题、状态点计数
-	fontNano   float32 // 微毫字 = text-[9px] ×1(9px):设计稿只用在封面卡右下角的「EPUB」角标
-	gap2       float32 // 间距 = gap-2 ×18(8px)
-	gap3       float32 // 间距 = gap-3 ×5(12px)
-	gap15      float32 // 间距 = gap-1.5 ×8(6px):图标与文字之间
-	railW      float32 // 侧栏宽度
-	barH       float32 // 底栏高度
+	// 运行日志按行上色(owner 追加项)。稿子明写的只有两个:面板底
+	// bg-slate-950(稿子 333 行)与普通行/OK 行 text-slate-300 /
+	// text-emerald-400(稿子 log() 414-423 行);下面其余色号是按 owner
+	// 「按日志类型上色」的要求做的扩展,不是稿子里有的。
+	logBg     s.Color // slate-950 ×1,稿子明写:运行日志面板的底
+	logInfoFg s.Color // slate-300,稿子明写:普通行(进度类)的字色
+	logOkFg   s.Color // emerald-400,稿子明写:OK 行的字色
+	logSumFg  s.Color // slate-100,扩展:「加入 N 本。」汇总行提亮一档
+	logMetFg  s.Color // slate-400,扩展:耗时/统计行弱化一档
+	logWarnFg s.Color // amber-400,扩展:警告行
+	logErrFg  s.Color // red-400,扩展:失败/错误行
+	logTsFg   s.Color // slate-500,扩展:[HH:MM:SS] [LEVEL] 前缀暗一档
+	divide    s.Color // slate-100 ×2,稿子明写:队列列表 divide-y 的行间细线
+	selRow    s.Color // 稿子明写:队列行选中底 bg-blue-50/90 叠在白底上的实色
+	cardR     float32 // 卡片圆角 = rounded-lg ×10(8px)
+	radiusMd  float32 // 小圆角 = rounded-md ×12(6px):按钮、代码块、内嵌面板
+	pillR     float32 // 胶囊圆角 = rounded-full ×8(Tailwind 9999px,999 等效)
+	fontXs    float32 // 小字 = text-xs ×35(12px);text-sm/text-base 设计稿未用
+	fontMicro float32 // 微字 = text-[11px] ×24(11px):表单标签、说明行、CLI 预览
+	fontMini  float32 // 极小字 = text-[10px] ×9(10px):pill、副标题、状态点计数
+	fontNano  float32 // 微毫字 = text-[9px] ×1(9px):设计稿只用在封面卡右下角的「EPUB」角标
+	gap2      float32 // 间距 = gap-2 ×18(8px)
+	gap3      float32 // 间距 = gap-3 ×5(12px)
+	gap15     float32 // 间距 = gap-1.5 ×8(6px):图标与文字之间
+	railW     float32 // 侧栏宽度
+	barH      float32 // 底栏高度
 }{
 	accent:     s.Hex("#2563eb"),
 	activeBg:   s.Hex("#eff6ff"),
@@ -70,20 +84,35 @@ var shell = struct {
 	dangerBg:   s.Hex("#fef2f2"),
 	waitFg:     s.Hex("#64748b"),
 	waitBg:     s.Hex("#f1f5f9"),
-	consoleBg:  s.Hex("#0b1220"),
-	consoleFg:  s.Hex("#d1d5db"),
-	cardR:      8,
-	radiusMd:   6,
-	pillR:      999,
-	fontXs:     12,
-	fontMicro:  11,
-	fontMini:   10,
-	fontNano:   9,
-	gap2:       8,
-	gap3:       12,
-	gap15:      6,
-	railW:      200,
-	barH:       48,
+	// 命令预览块的颜色按设计稿 kaf_cli.html:329 的 #cli-preview 抄:
+	// bg-slate-900 #0f172a + text-emerald-400 #34d399。之前用的是自拟的
+	// #0b1220 + #d1d5db,深底灰字,与稿子那块绿字黑底的「终端感」不符。
+	consoleBg: s.Hex("#0f172a"),
+	consoleFg: s.Hex("#34d399"),
+	logBg:     s.Hex("#020617"),
+	logInfoFg: s.Hex("#cbd5e1"),
+	logOkFg:   s.Hex("#34d399"),
+	logSumFg:  s.Hex("#f1f5f9"),
+	logMetFg:  s.Hex("#94a3b8"),
+	logWarnFg: s.Hex("#fbbf24"),
+	logErrFg:  s.Hex("#f87171"),
+	logTsFg:   s.Hex("#64748b"),
+	divide:    s.Hex("#f1f5f9"),
+	// bg-blue-50 #eff6ff 的 90% 叠在白底上:r=239*.9+255*.1≈241,
+	// g≈247,b=255,即 #f1f7ff。选中态要这个实色,不用半透明。
+	selRow:    s.Hex("#f1f7ff"),
+	cardR:     8,
+	radiusMd:  6,
+	pillR:     999,
+	fontXs:    12,
+	fontMicro: 11,
+	fontMini:  10,
+	fontNano:  9,
+	gap2:      8,
+	gap3:      12,
+	gap15:     6,
+	railW:     200,
+	barH:      48,
 }
 
 // statusPillColors 是队列行状态 pill 的三色,照抄设计稿队列行的

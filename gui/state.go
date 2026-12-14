@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -110,6 +111,26 @@ type app struct {
 	// store 读写「新书默认用什么」那份设置 (见 prefs.go)。nil 表示不持久化,
 	// 单元测试都走这条路,免得往用户的 %AppData% 里写东西。
 	store prefStore
+
+	// win / hwnd / tray 是窗口与托盘(见 tray.go)。win 与 hwnd 在 WhenReady 里
+	// 填上,托盘建失败时 tray 为 nil,应用照常能用。
+	// hwnd 是 Windows 的窗口句柄(MyGo beta.11 的 Window.NativeHandle),
+	// 通知点击要把窗口提到前台时用。
+	win  *mygo.Window
+	hwnd uintptr
+	tray *mygo.Tray
+
+	// defaults 是「新书继承的那套默认值」,只给「默认设置」页与入队用。
+	// 它是一个没有路径的 queueItem:信号、表单、prefs 序列化全部复用单本那套,
+	// 只是不参与队列、不参与转换。之前默认值散在两处（核心库默认表 +
+	// 上一次编辑值），这一条把它们收成一。
+	defaults *queueItem
+	// defaultsLoaded 保证盘上的默认值只灌一次(见 ensureDefaults)。
+	defaultsLoaded bool
+	// editOpen / editFor 管「这本的规则与排版」弹窗:行上的按钮把要改的那本
+	// 放进 editFor,再把 editOpen 置 true。
+	editOpen *ui.Signal[bool]
+	editFor  *queueItem
 }
 
 func newApp() *app {
@@ -123,6 +144,7 @@ func newApp() *app {
 		percent:  ui.NewSignal[float64](0),
 		done:     ui.NewSignal(0),
 		total:    ui.NewSignal(0),
+		editOpen: ui.NewSignal(false),
 	}
 	// 日志环在开工前就好:转换期间后台线程要读这个字段,界面同时在搭页面,
 	// 等到打开那一页才建就等于两个人抢一个字段。
@@ -130,14 +152,39 @@ func newApp() *app {
 	// 而 a.onUI 每次调用时才去读它。
 	a.console = NewRing()
 	a.console.onUI = a.onUI
+	// 默认值容器先建出来:「默认设置」页和每次入队都要读它。
+	// 盘上的设置等到真的要用了再读(ensureDefaults):main.go 与单测都是
+	// 先 newApp() 再给 a.store 赋值,构造时就读会读了个空。
+	a.defaults = newDefaultItem()
 	return a
 }
 
-// newItem 建一个队列条目并立刻识别书名与作者。识别失败不拦着入队:
-// 用户可以在右侧手填书名,转换时核心库会再校验一次。
+// ensureDefaults 把盘上记住的默认值灌进 a.defaults,只做一次。
 //
-// 记住过的设置在这一步盖上来,所以新书默认沿用上一本的排版与格式。
-func (a *app) newItem(ctx context.Context, path string) queueItem {
+// 为什么不在 newApp 里读:调用方都是先建 app 再给 store 赋值(main.go 与
+// 单测都这样),构造时读只会读到空,然后「第一次入队前用户改的默认」会被
+// 后一次读盘盖掉。这里按「第一次用到」的时机读,谁先来都只读一次。
+func (a *app) ensureDefaults() {
+	if a.defaultsLoaded || a.defaults == nil {
+		return
+	}
+	a.defaultsLoaded = true
+	if saved, ok := a.rememberedPrefs(); ok {
+		a.defaults.applyPrefs(saved)
+	}
+}
+
+// newDefaultItem 建「默认设置」页那份容器。与 newItem 共用同一个构造
+// (newQueueItem),只是没有路径、不探测文件:默认值的底子就来自核心库的
+// 默认参数(SetDefault),这是「用户没改过时实际会用什什么样的」唯一出处。
+func newDefaultItem() *queueItem {
+	it := newQueueItem("")
+	return &it
+}
+
+// newQueueItem 是队列条目和「默认设置」容器共用的构造:信号、格式、排版
+// 初值都在这一处。path 为空串就是那份默认值容器(见 newDefaultItem)。
+func newQueueItem(path string) queueItem {
 	it := queueItem{
 		path:     path,
 		bookname: ui.NewSignal(""),
@@ -190,6 +237,15 @@ func (a *app) newItem(ctx context.Context, path string) queueItem {
 		it.lineHeight.Set(base.LineHeight)
 		it.titleSize.Set(base.TitleSize)
 	}
+	return it
+}
+
+// newItem 建一个队列条目并立刻识别书名与作者。识别失败不拦着入队:
+// 用户可以在右侧手填书名,转换时核心库会再校验一次。
+//
+// 记住过的设置在这一步盖上来,所以新书默认沿用上一本的排版与格式。
+func (a *app) newItem(ctx context.Context, path string) queueItem {
+	it := newQueueItem(path)
 	info, err := probeBook(ctx, newBook(path))
 	// 核心库给的 out 是个相对文件名(它默认工作目录就是当下目录)。
 	// 图形界面不能这么假设:记住 txt 所在目录的绝对路径,转换时再与书名
@@ -205,9 +261,11 @@ func (a *app) newItem(ctx context.Context, path string) queueItem {
 		it.bookname.Set(info.Bookname)
 		it.author.Set(info.Author)
 	}
-	if saved, ok := a.rememberedPrefs(); ok {
-		it.applyPrefs(saved)
-	}
+	// 新书继承「默认设置」页那份模板。之前这里读的是「上次编辑过的值」，
+	// 与没选中时那张「默认规则」表（核心库默认）不是一回事——两处默认并存
+	// 才逼出「改配置得先选一本书」的别扭。现在只有一份默认，见 a.defaults。
+	a.ensureDefaults()
+	it.applyPrefs(a.defaults.prefsValue())
 	return it
 }
 
@@ -348,6 +406,14 @@ func (a *app) reorder(rows []int, to int) {
 }
 
 // selected 返回选中项,没有则 nil。
+// itemAt 按 txt 路径取队列里那一项的真指针（行渲染拿到的是副本）。
+func (a *app) itemAt(path string) *queueItem {
+	if i := a.find(path); i >= 0 {
+		return &a.items[i]
+	}
+	return nil
+}
+
 func (a *app) selected() *queueItem {
 	if i := a.find(a.sel.Get()); i >= 0 {
 		return &a.items[i]

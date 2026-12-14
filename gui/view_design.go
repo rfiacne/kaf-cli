@@ -8,61 +8,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// viewDesign 是第三页:封面与排版。这一页的每一项都是命令行上已有的参数,
-// 括号里标了对应的 flag,方便回命令行时用同一套设置。
-func (a *app) viewDesign() {
-	ui.Column().Style(panelStyle).Children(func() {
-		ui.Text("封面与排版").Style(sectionStyle)
-		ui.Text("这些参数决定 epub 的封面与样式表。行高、标题字号留空时交给阅读器自己决定。").Style(mutedStyle)
-		// 与第二章页一样:整页跟着选中项重建,字段各绑各的信号。
-		ui.DynamicOn(a.selected, func(it *queueItem) {
-			if it == nil {
-				a.defaultDesign()
-				return
-			}
-			ui.Row().Style(s.Grow(1), s.Gap(20)).Children(func() {
-				// Height(Fill) 不能省:Row 的底子自带 Align(Center)(mygo
-				// engine.go:1976),不给高度的 ScrollView 会按内容自然高
-				// (layout_flex.go:905)被居中摆进行里(layout_flex.go:1105
-				// 的 room/2 是负数),整块盖到页题上方且自身不产生可滚
-				// 溢出——选中书后页题被盖、滚轮也滚不动就是这么来的。
-				ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-					a.designForm(it)
-				})
-				a.coverPreview(it)
-			})
-		})
-	})
-}
-
-// defaultDesign 是没选中书时的只读视图:摆出命令行不传参数时的实际取值。
-// 和编辑态一样进卡,不然这一页空态就是一堆裸文字。
-func (a *app) defaultDesign() {
-	formCard("默认排版", func() {
-		ui.Text("先在「转换队列」里选中一本书。下面是不改任何排版参数时的默认值。").Style(mutedStyle)
-		book, err := baseBook("")
-		if err != nil {
-			// 参数表是内置的,走到这里只可能是环境问题,把原因说出来而不藏起来。
-			ui.Text("取不到命令行默认值:" + cleanError(err)).Style(mutedStyle)
-			return
-		}
-		for _, line := range []ruleLine{
-			{"封面 -cover", book.Cover + "(图片不存在就不用封面)"},
-			{"orly 主题色 -cover-orly-color", textOr(book.CoverOrlyColor, "随机")},
-			{"orly 图案 -cover-orly-idx", orlyIdxLabel(book.CoverOrlyIdx)},
-			{"标题对齐 -align", book.Align},
-			{"段落缩进 -indent", uintText(book.Indent)},
-			{"段落间距 -bottom", book.Bottom},
-			{"行高 -line-height", textOr(book.LineHeight, "不传,阅读器决定")},
-			{"标题字号 -title-size", textOr(book.TitleSize, "不传,默认 1.8rem")},
-		} {
-			ui.Text(line.label).Style(labelStyle)
-			ui.Text(line.value).Style(ruleStyle)
-		}
-	})
-}
-
-// designForm 是选中那本书的排版设置,按设计稿分三张卡:封面图 / 段落排版 /
+// designForm 是「排版」那三张卡(封面图 / 段落排版 / 自定义样式表)，
+// 默认设置页与单本弹窗共用。原注释:按设计稿分三张卡:封面图 / 段落排版 /
 // 自定义样式表。右列的预览卡不在这里,它有自己的容器。
 func (a *app) designForm(it *queueItem) {
 	formCard("封面图", func() {

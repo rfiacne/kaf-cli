@@ -14,6 +14,16 @@ import (
 //go:embed assets/lucide/*.svg assets/lucide/LICENSE
 var lucideFS embed.FS
 
+// appIconPNG 是窗口图标原件(resources/icon.png,1024×1024)。设计稿的徽标
+// 就是「bg-blue-600 圆角方牌 + 白色 lucide book-open」(kaf_cli.html:85-87),
+// 侧栏画的也是它;标题栏/任务栏的图标必须用同一枚,不能再挂旧的上游环状 logo。
+// mygo build 打包时会从同一个文件生成 16..256 多帧 ico 嵌进 exe;
+// 运行时再显式 SetIcon 一次(见 main.go),让开发模式(裸 go run,exe 没嵌资源)
+// 的标题栏也是同一枚。
+//
+//go:embed resources/icon.png
+var appIconPNG []byte
+
 // iconCache 缓存解析结果。图标只在主线程取(建树或反应式计算),
 // 所以这把普通 map 就够,不用锁。
 var iconCache = map[string]*ui.SVG{}

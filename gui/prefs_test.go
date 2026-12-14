@@ -49,9 +49,9 @@ func (m *memStore) Set(key string, v any) error {
 	return nil
 }
 
-// 记住的设置盖到后来入队的书上,这是「偏好」的全部意义;但书名不能跟着盖,
-// 那是每本书自己的事。
-func TestNewItemInheritsRememberedPrefs(t *testing.T) {
+// 新书继承的是「默认设置」页那份模板,不是「上次编辑过的那本」。
+// owner 2026-12-12 定（item 30）：默认值只在一处，单本改动不污染默认。
+func TestNewItemInheritsDefaultSettings(t *testing.T) {
 	a := newApp()
 	a.store = &memStore{}
 	a.addPaths(context.Background(), []string{writeTXT(t, "第一本.txt")})
@@ -60,20 +60,27 @@ func TestNewItemInheritsRememberedPrefs(t *testing.T) {
 	if it == nil {
 		t.Fatal("第一本没被选中")
 	}
+	// 改这本自己的排版:不该影响下一本。
 	it.align.Set("left")
-	it.lang.Set(langEnglish)
-	it.lineHeight.Set("1.8")
 	it.azw3.Set(true)
 
-	// 第二次入队会先把上面那本的设置记下来,新书就该带着它们进来。
+	// 改「默认设置」页那份模板:这才是新书要继承的东西。
+	a.defaults.align.Set("right")
+	a.defaults.lang.Set(langEnglish)
+	a.defaults.lineHeight.Set("1.8")
+	a.defaults.mobi.Set(true)
+
 	a.addPaths(context.Background(), []string{writeTXT(t, "第二本.txt")})
 	got := itemNamed(t, a, "第二本.txt")
 
-	if got.align.Get() != "left" || got.lang.Get() != langEnglish {
-		t.Errorf("对齐 %q / 语种 %q,想要 left / %q", got.align.Get(), got.lang.Get(), langEnglish)
+	if got.align.Get() != "right" || got.lang.Get() != langEnglish {
+		t.Errorf("对齐 %q / 语种 %q,想要 right / %q", got.align.Get(), got.lang.Get(), langEnglish)
 	}
-	if got.lineHeight.Get() != "1.8" || !got.azw3.Get() {
-		t.Errorf("行高 %q / azw3 %v,想要 1.8 / true", got.lineHeight.Get(), got.azw3.Get())
+	if got.lineHeight.Get() != "1.8" || !got.mobi.Get() {
+		t.Errorf("行高 %q / mobi %v,想要 1.8 / true", got.lineHeight.Get(), got.mobi.Get())
+	}
+	if got.azw3.Get() {
+		t.Errorf("azw3 %v:单本改的 azw3 不该漏进默认值", got.azw3.Get())
 	}
 	if got.bookname.Get() != "第二本" {
 		t.Errorf("书名 %q,想要「第二本」——记住的设置不该盖掉书名", got.bookname.Get())
@@ -91,11 +98,10 @@ func TestPrefsSurviveRestart(t *testing.T) {
 	first := newApp()
 	first.store = store
 	first.addPaths(context.Background(), []string{writeTXT(t, "一本.txt")})
-	it := first.selected()
-	it.align.Set("justify")
-	it.encoding.Set(encGBK)
-	it.mobi.Set(true)
-	it.bottom.Set("2em")
+	first.defaults.align.Set("justify")
+	first.defaults.encoding.Set(encGBK)
+	first.defaults.mobi.Set(true)
+	first.defaults.bottom.Set("2em")
 	first.rememberPrefs() // 相当于关窗时那一下
 
 	second := newApp()
@@ -149,17 +155,24 @@ func TestRememberedEmptyFieldsKeepDefaults(t *testing.T) {
 	}
 }
 
-// 队列空着 (没选中任何书) 时不该存:存下去就是把好设置换成一份空表单。
-func TestRememberPrefsWithoutSelectionKeepsOld(t *testing.T) {
+// 没选中任何书时，「默认设置」页那份模板照样要存得下去——这正是 D 方案
+// 要的：默认值有自己的家，不再依赖「当前选中哪本书」。
+func TestRememberPrefsWritesDefaultsWithoutSelection(t *testing.T) {
 	store := &memStore{values: map[string]any{prefsKey: prefs{Align: "justify"}}}
 	a := newApp()
 	a.store = store
+	a.ensureDefaults()
 
+	// 没有入队任何书，直接在默认页上改一项。
+	a.defaults.indent.Set("4")
 	a.rememberPrefs()
 
 	var p prefs
-	if !store.Get(prefsKey, &p) || p.Align != "justify" {
-		t.Errorf("设置被改成 %+v,想要原样保留 justify", p)
+	if !store.Get(prefsKey, &p) {
+		t.Fatal("没写进 store")
+	}
+	if p.Align != "justify" || p.Indent != "4" {
+		t.Errorf("存下来的 %+v,想要 align=justify、indent=4", p)
 	}
 }
 

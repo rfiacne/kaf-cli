@@ -54,31 +54,51 @@ func (a *app) viewQueueList() {
 		// 一行多。它是全窗口唯一的 OnFileDrop 目标,非空时也不能收——收了就丢
 		// 拖拽入队;按调度给的第二个选项:常驻但固定高、不 Grow。
 		// 引导文案只在空队列时说,非空时换成紧凑拖放区的一行说明。
-		ui.Column().Style(s.Width(s.Fill), s.Height(88), s.Align(s.Center), cardStyle,
-			s.BorderStyle(s.Dashed), s.BorderColor(shell.dashed), s.GapY(2)).
+		// 稿子的拖放区是 p-3 + text-center 的内容居中;两块文字的竖直居中靠
+		// Justify(Center)(主轴=竖直),Align(Center) 只管水平——只写 Align 时
+		// 文字贴顶、上下留白不均,就是 owner 标红的第一个问题。
+		ui.Column().Style(s.Width(s.Fill), s.Height(88), s.Align(s.Center), s.Justify(s.Center),
+			cardStyle, s.BorderStyle(s.Dashed), s.BorderColor(shell.dashed), s.GapY(2)).
 			Children(func() {
 				ui.Text(func() string {
 					if a.count() == 0 {
 						return "把 .txt 拖进来,或点上面的「添加 TXT」"
 					}
 					return "拖到这里继续添加"
-				}).Style(s.FontSize(shell.fontMicro))
+				}).Style(s.FontSize(shell.fontMicro), s.TextColor(shell.textSoft))
 				ui.Text(func() string {
 					if a.count() == 0 {
-						return "队列为空。书名按文件名识别,作者沿用默认值,都可以改。"
+						return "队列为空。书名作者优先从正文识别,识别不到用文件名,都可以改。"
 					}
 					return "拖动行可以调整转换顺序。"
-				}).Style(s.FontSize(shell.fontMini), s.TextColor(shell.textMuted))
+				}).Style(s.FontSize(shell.fontMini), s.TextColor(shell.textFaint))
 			}).
 			OnFileDrop(a.dropFiles)
 
 		// 括号不能加:传方法本身,由列表在跟踪里调用,队列变了才会重画。
+		// 行按设计稿摆平:列表容器无内边距,行自己 px-4 py-2.5(稿子队列行
+		// w-full px-4 py-2.5),行间 divide-y divide-slate-100 的 1px 细线;
+		// 卡片化描边(灰边、选中蓝边)是扩展画法,owner 嫌廉价,改回稿子:
+		// 无描边、选中整行浅蓝底 bg-blue-50/90、悬停 bg-slate-50。
+		// 选中色用 SelectionColor 换掉 mygo 默认的「焦点时整行涂蓝」。
+		// FocusRing(false) 放在链尾:它来自内嵌的 Element,返回的是 Element
+		// 不是 *ListElement,后面接不了列表专有方法。点行后列表拿到键盘
+		// 焦点,mygo 会沿整个列表视口画一圈 4px 浅蓝主题环(实测
+		// x=225..838,比虚线框还外扩 3px,截图里就是一道蓝框)。设计稿
+		// #queue-list(kaf_cli.html:151)没有任何焦点样式,稿内可聚焦控件
+		// 一律 focus:outline-none(159/163 行)——作者就不要描边。这里只
+		// 关环,不禁用可聚焦性,键盘导航不受影响。
 		ui.List(a.itemsValue, func(it queueItem) string { return it.path },
 			func(it queueItem, _ ui.ListRow) { a.queueRow(it) }).
 			Select(a.sel).
 			RowHeight(64).
 			Reorder(a.reorder).
-			Style(s.Grow(1))
+			SelectionColor(shell.selRow).
+			RowStyle(s.Of(s.Width(s.Fill), s.Radius(0), s.Padding(10, 16), s.Justify(s.Center),
+				s.BorderWidth(s.Pad(0, 0, 1, 0)), s.BorderColor(shell.divide),
+				s.Hover(s.Background(shell.rail)))).
+			Style(s.Grow(1)).
+			FocusRing(false)
 
 		ui.Text(func() string {
 			return "队列 " + strconv.Itoa(a.count()) + " 本,就绪 " + strconv.Itoa(a.ready()) + " 本"
@@ -86,22 +106,37 @@ func (a *app) viewQueueList() {
 	})
 }
 
-// queueRow 是队列里的一行:设计稿那种卡片行——上行书名与状态 pill,
-// 下行小字说明,底下一条只跟着这一本进度的细进度条,行尾带只删这一本的入口。
+// queueRow 是队列里的一行:上行书名与状态 pill,下行小字说明,
+// 底下一条只跟着这一本进度的细进度条,行尾带只删这一本的入口。
+// 行的底色/悬停/选中/行间细线由列表的 RowStyle 统一给(见 viewQueueList),
+// 这里只管行内内容:稿子的队列行是无描边的平铺行,卡片化是旧版扩展画法。
 func (a *app) queueRow(it queueItem) {
-	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MarginY(3), s.Radius(shell.cardR),
-		s.BorderWidth(1), s.BorderColor(shell.border), s.Background(shell.card),
-		s.Padding(12, 8), s.Gap(5)).
+	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Gap(5)).
 		Children(func() {
 			ui.Row().Style(s.Gap(shell.gap2), s.Align(s.Center)).Children(func() {
 				ui.Column().Style(s.Grow(1), s.GapY(2)).Children(func() {
+					// 双击书名也开抽屉（owner 2026-12-12）：书是这条行的主语，
+					// 双击它比去摸右侧那个小按钮顺手。单次点击仍然只是选中这一行。
 					ui.Text(func() string {
 						return textOr(it.bookname.Get(), filepath.Base(it.path))
-					}).Style(s.FontSize(shell.fontXs), s.TextColor(shell.textStrong))
+					}).Style(s.FontSize(shell.fontXs), s.TextColor(shell.textStrong)).
+						OnPointer(func(e ui.PointerEvent) {
+							if e.Kind == ui.PointerPress && e.Clicks == 2 {
+								a.openRules(a.itemAt(it.path))
+							}
+						})
 					ui.Text(func() string { return a.rowNotice(it) }).Style(s.FontSize(shell.fontMini), s.TextColor(shell.textMuted))
 				})
 				// 状态 pill 跟着状态换色,是「这本到哪了」最直接的可见入口。
 				ui.Text(func() string { return it.status.Get() }).Style(pillStyle(it.status))
+				// 规则与排版是这本的属性：行上直接开弹窗，不必先选中再切页。
+				// 用带文字的次级小按钮而不是纯图标：图标按钮在无头测试里没有可点
+				// 的名字，用户也得猜；「规则」两个字足够短，不挤行。
+				// 行渲染拿的是副本，弹窗要改的是队列里真正那一项，否则「试解析」
+				// 写回的编号对不上（见 state.go 的 parseToken）。
+				ui.Button("规则").
+					Style(s.FontSize(shell.fontMini)).
+					OnClick(func() { a.openRules(a.itemAt(it.path)) })
 				// 复验缺陷 2:设计稿行尾只有一个小小的 ✕。换成图标按钮,
 				// 无障碍名仍是「移除这本」,测试也按它点;文字按钮会把行尾挤到裁切。
 				ui.Button("").
@@ -138,7 +173,13 @@ func (a *app) viewQueueDetail() {
 			// 字段各自绑自己的信号,所以改一个字段不会重画整页。
 			ui.DynamicOn(a.selected, func(it *queueItem) {
 				if it == nil {
-					ui.Text("选中一本书后在这里改书名、作者与输出目录。").Style(s.FontSize(shell.fontXs))
+					// 空态说明按稿子的空态样式摆:居中、弱化色(text-slate-400)。
+					// 之前它顶在卡片左上角、下面整片空白,owner 标红要居中。
+					ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center)).
+						Children(func() {
+							ui.Text("选中一本书后在这里改书名、作者与输出目录。").
+								Style(s.FontSize(shell.fontXs), s.TextColor(shell.textFaint))
+						})
 					return
 				}
 
@@ -146,6 +187,13 @@ func (a *app) viewQueueDetail() {
 				ui.TextInput(it.bookname)
 				ui.Text("作者").Style(labelStyle)
 				ui.TextInput(it.author)
+				// 自动识别的结果随时可手改;这个按钮用与入队探测同一套识别逻辑重跑一遍。
+				// 控件等级按稿子的次级小按钮(同「清空」「复制 CLI」那一档:11px、细边框、
+				// 右对齐),不整宽压在字段与「输出目录」之间冒充主操作(owner 复核意见)。
+				ui.Row().Style(s.Gap(shell.gap2), s.Align(s.Center)).Children(func() {
+					ui.Spacer()
+					ui.Button("从内容重新识别").Style(s.FontSize(shell.fontMicro)).OnClick(func() { a.redetectFromContent(it) })
+				})
 
 				ui.Text("输出目录").Style(labelStyle)
 				ui.Row().Style(s.Gap(shell.gap2), s.Align(s.Center)).Children(func() {

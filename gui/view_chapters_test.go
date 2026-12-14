@@ -60,9 +60,7 @@ func TestTryParseCountsChaptersWithoutWriting(t *testing.T) {
 	a, tt := newWindowedApp(t)
 	path := writeTXT(t, "试解析.txt")
 	a.addPaths(context.Background(), []string{path})
-	if err := tt.Click("章节与正则"); err != nil {
-		t.Fatalf("切到「章节与正则」: %v", err)
-	}
+	openRules(t, a, tt, a.sel.Get())
 	it := &a.items[0]
 
 	parseOnce(t, tt, it)
@@ -109,9 +107,7 @@ func TestTryParseAfterFileGone(t *testing.T) {
 	a, tt := newWindowedApp(t)
 	path := writeTXT(t, "会消失.txt")
 	a.addPaths(context.Background(), []string{path})
-	if err := tt.Click("章节与正则"); err != nil {
-		t.Fatalf("切到「章节与正则」: %v", err)
-	}
+	openRules(t, a, tt, a.sel.Get())
 	it := &a.items[0]
 
 	if err := os.Remove(path); err != nil {
@@ -153,9 +149,7 @@ func TestTryParseIgnoresWhileRunning(t *testing.T) {
 func TestTryParseStaysOnUIThread(t *testing.T) {
 	a, tt := newWindowedApp(t)
 	a.addPaths(context.Background(), []string{writeTXT(t, "画帧时解析.txt")})
-	if err := tt.Click("章节与正则"); err != nil {
-		t.Fatalf("切到「章节与正则」: %v", err)
-	}
+	openRules(t, a, tt, a.sel.Get())
 	if err := tt.Click("试解析"); err != nil {
 		t.Fatalf("点「试解析」: %v", err)
 	}
@@ -187,9 +181,7 @@ func TestTryParseStaysOnUIThread(t *testing.T) {
 func TestRemoveRowWhileParsingDoesNotLeakResult(t *testing.T) {
 	a, tt := newWindowedApp(t)
 	a.addPaths(context.Background(), []string{writeTXT(t, "会被删掉.txt"), writeTXT(t, "排在第二.txt")})
-	if err := tt.Click("章节与正则"); err != nil {
-		t.Fatalf("切到「章节与正则」: %v", err)
-	}
+	openRules(t, a, tt, a.sel.Get())
 	if err := tt.Click("试解析"); err != nil {
 		t.Fatalf("点「试解析」: %v", err)
 	}

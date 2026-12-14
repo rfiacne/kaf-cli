@@ -100,8 +100,9 @@ type bookInfo struct {
 }
 
 // probeBook 跑一遍 kafcli.Check:入队时的校验规则与 CLI 完全一致,
-// 图形界面不在它之外另立标准。Check 不读 txt 正文,因此这里是纯 CPU 开销;
-// 只有封面选了 orly 才会有网络请求,那是转换时才可能发生的事。
+// 图形界面不在它之外另立标准。Check 会读 txt 开头约 64KB 从正文识别书名作者
+// (识别不到再回退文件名),不会整本读;只有封面选了 orly 才会有网络请求,
+// 那是转换时才可能发生的事。
 func probeBook(ctx context.Context, book *kafcli.Book) (bookInfo, error) {
 	if err := kafcli.Check(ctx, book, kafcli.Version); err != nil {
 		return bookInfo{}, err
@@ -129,7 +130,9 @@ const canceledText = "已取消"
 // defaults 返回这本书刚建好、未经用户改动的那份 Book。章节正则的默认值只在
 // kafcli.SetDefault 里定一处,界面上摆给用户看的就是它。
 func (it *queueItem) defaults() (kafcli.Book, bool) {
-	if !fileExists(it.path) {
+	// path 为空是「默认设置」页那份容器:它没有 txt,但同样要拿到命令行默认值,
+	// 否则那一页的规则与排版会是空的（而对话框里却有值），两种视角对不上。
+	if it.path != "" && !fileExists(it.path) {
 		return kafcli.Book{}, false
 	}
 	// 命令行那套默认值(含 KAF_CLI_* 环境变量)也灌一遍,界面初始值就与只写了

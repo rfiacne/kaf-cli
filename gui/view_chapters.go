@@ -9,40 +9,11 @@ import (
 var ruleStyle = s.Of(s.FontSize(shell.fontMicro), s.Wrap(true), s.LineHeight(1.6),
 	s.TextColor(shell.textSoft))
 
-// viewChapters 是第二页:章节正则与试解析。四格规则对应命令行的
-// -match / -vol-match / -exclude / -unknown,留空就用默认值。
-// 整页可纵向滚动:选中一本书后三张卡摞起来比窗口高。
-func (a *app) viewChapters() {
-	ui.Column().Style(panelStyle).Children(func() {
-		ui.Text("章节与正则").Style(sectionStyle)
-		ui.Text("改完规则点「试解析」看命中情况。试解析只读 txt 并列章节,不写文件。").Style(mutedStyle)
-		ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
-			// 整页跟着选中项重建:四格规则各自绑自己的信号,改一格只重画那一格。
-			ui.DynamicOn(a.selected, func(it *queueItem) {
-				if it == nil {
-					a.defaultRuleTable()
-					return
-				}
-				a.chapterForm(it)
-			})
-		})
-	})
-}
-
-// defaultRuleTable 是没选中书时的只读视图:把默认规则摆出来,
-// 省得这一页空着,也让用户知道「不填」实际会用什么。
-func (a *app) defaultRuleTable() {
-	formCard("默认规则", func() {
-		ui.Text("先在「转换队列」里选中一本书。下面是不改规则时实际生效的默认值。").Style(mutedStyle)
-		for _, line := range defaultRules() {
-			ui.Text(line.label).Style(labelStyle)
-			ui.Text(line.value).Style(ruleStyle)
-		}
-	})
-}
-
-// chapterForm 是选中那本书的规则编辑区,按设计稿分三张卡摆。
-func (a *app) chapterForm(it *queueItem) {
+// chapterForm 是「规则」那三张卡。默认设置页绑 a.defaults，单本弹窗绑
+// 点开的那本书——同一套表单，避免两处漂移。
+// withParse 控制要不要「试解析」那张卡：它要读某本书的 txt，默认设置页没有
+// 文件可读，摆上去只会让人点了报错。
+func (a *app) chapterForm(it *queueItem, withParse bool) {
 	formCard("正则规则", func() {
 		ui.Text("章节标题正则 -match").Style(labelStyle)
 		ui.TextInput(it.match)
@@ -61,6 +32,9 @@ func (a *app) chapterForm(it *queueItem) {
 		ui.Checkbox(it.tips, "在书的首尾加入「制作说明」章节(命令行默认加)")
 	})
 
+	if !withParse {
+		return
+	}
 	formCard("试解析", func() {
 		// 解析跑在后台,但点下去这一下全在界面线程做完:快照 + 起协程(见 chapters.go)。
 		ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {

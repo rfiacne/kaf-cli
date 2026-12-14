@@ -35,11 +35,9 @@ func TestClickingRowKeepsSelection(t *testing.T) {
 		}
 	}
 
-	if err := tt.Click("章节与正则"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Advance(200 * time.Millisecond)
+	// 手点选中后，行上的「规则」按钮能开到这一本的规则表单。
+	openRules(t, a, tt, path)
 	if !tt.HasText("章节标题正则 -match") {
-		t.Errorf("手点选中后,章节页没给出规则表单")
+		t.Errorf("手点选中后,规则弹窗没给出规则表单")
 	}
 }

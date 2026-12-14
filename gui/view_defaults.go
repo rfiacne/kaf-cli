@@ -1,0 +1,82 @@
+package main
+
+// 「默认设置」页 + 单本的「规则与排版」弹窗（owner 2026-12-12 定的 D 方案，见 item 30）。
+//
+// 为什么要改成这样：章节正则与封面排版本来是**某本书的属性**，却被摆在左侧当
+// 应用级页签，于是「不选一本书这页就空着」，改配置还得先点一本书。
+// 现在分两处：
+//   - 「默认设置」页改的是**新书继承的模板**（a.defaults），随时能改，不需要选书；
+//   - 队列行上的「规则与排版」按钮弹出**这一本**的同一套表单（a.editFor）。
+//
+// 两处用的是同一批卡片函数（chapterForm / designForm），所以字段、校验、
+// 试解析行为完全一致，不存在「默认页能改、单本页不能改」这种漂移。
+
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+// viewDefaults 是第二页：默认值模板。
+func (a *app) viewDefaults() {
+	a.ensureDefaults()
+	ui.Column().Style(panelStyle).Children(func() {
+		ui.Text("默认设置").Style(sectionStyle)
+		ui.Text("这里改的是新书继承的默认值；某一本要单独不同，在队列那一行点「规则与排版」。").Style(mutedStyle)
+		ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.GapY(8)).Children(func() {
+				a.chapterForm(a.defaults, false)
+				a.designForm(a.defaults)
+			})
+		})
+	})
+}
+
+// rulesDialog 是「这本的规则与排版」右侧抽屉。
+//
+// 用 Overlay 而不是 Dialog：Dialog 的底板会把面板居中（backdropBase 的
+// Align/Justify 在 baseStyle 里，盖过调用处的 Style，实测推不到右边），
+// 而这里要的是贴着右缘的一条竖栏（owner 2026-12-12：弹窗改小一点/右侧抽屉）。
+// Overlay 的内容用 Position Absolute 摆在窗口上，因此能精确靠右；它不挡
+// 抽屉以外的指针，改规则时还能点左边的队列——比模态弹窗更适合「查一眼再改」。
+func (a *app) rulesDialog() {
+	ui.Show(a.editOpen, func() {
+		it := a.editFor
+		if it == nil {
+			return
+		}
+		ui.Overlay(func() {
+			ui.Column().Style(
+				s.Position(s.Absolute), s.Top(0), s.Right(0), s.Bottom(0), s.Width(drawerW),
+				s.Background(shell.card), s.BorderWidth(1), s.BorderColor(shell.border),
+				s.Padding(16), s.GapY(10),
+			).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(shell.gap2)).Children(func() {
+					icon("sliders-horizontal", 14)
+					ui.Text(func() string { return textOr(it.bookname.Get(), it.path) }).
+						Style(s.Of(s.FontSize(shell.fontXs), s.FontWeight(s.Bold), s.TextColor(shell.textStrong)))
+					ui.Spacer()
+					ui.Button("关闭").Style(s.FontSize(shell.fontMicro)).OnClick(func() { a.editOpen.Set(false) })
+				})
+				ui.Text("只影响这一本；新书继承「默认设置」页里的值。").Style(mutedStyle)
+				ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.GapY(8)).Children(func() {
+						a.chapterForm(it, true)
+						a.designForm(it)
+					})
+				})
+			})
+		})
+	})
+}
+
+// drawerW 是右侧抽屉的宽度。够放下一行完整正则输入框，又不至于把队列遮死。
+const drawerW = 460
+
+// openRules 打开某一本的规则与排版弹窗。队列行的按钮与右侧面板都调它。
+func (a *app) openRules(it *queueItem) {
+	if it == nil {
+		return
+	}
+	a.editFor = it
+	a.editOpen.Set(true)
+}

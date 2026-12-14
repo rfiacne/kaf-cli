@@ -70,19 +70,20 @@ func (a *app) rememberedPrefs() (prefs, bool) {
 	return p, true
 }
 
-// rememberPrefs 把当前选中那本书的设置记成新书的默认值,并写盘。
+// rememberPrefs 把「默认设置」页那份模板写盘。
 //
-// 没选中书时什么都不做:那时表单是空的,存下去等于把记过的设置抹平。
-// 调用点都是用户动作(入队、开始转换、关窗),不做防抖,也不在渲染里调。
+// 以前它抄的是当前选中那本书——于是「新书继承上次编辑值」成了一条看不见的
+// 暗规则：改哪本书的排版，下一本新书就跟着变；不选中书时又什么都不记。
+// owner 2026-12-12 定：默认值只放「默认设置」页一处，单本的改动不再污染
+// 默认（见 item 30）。所以这里只写 a.defaults。
 func (a *app) rememberPrefs() {
-	if a.store == nil {
+	if a.store == nil || a.defaults == nil {
 		return
 	}
-	it := a.selected()
-	if it == nil {
-		return
-	}
-	if err := a.store.Set(prefsKey, it.prefsValue()); err != nil {
+	// 先把盘上的值读进来再写：入队第一步就会调这里，若此时 a.defaults 还是
+	// 出厂值，写下去等于把用户记住的设置抹成默认（TestPrefsSurviveRestart 钉的就是这条）。
+	a.ensureDefaults()
+	if err := a.store.Set(prefsKey, a.defaults.prefsValue()); err != nil {
 		a.noticeLog("没能记住设置:" + cleanError(err))
 	}
 }

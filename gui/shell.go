@@ -35,10 +35,12 @@ func (a *app) navRail() {
 			})
 		})
 
+		// 三页：队列与日志天生是「应用级」；规则与排版是某本书的属性，
+		// 归到「默认设置」（新书继承的那套）+ 队列行上的「规则与排版」弹窗，
+		// 不再占两个应用级页签（owner 2026-12-12 定的 D 方案，见 item 30）。
 		a.navItem(0, "转换队列", "list-checks")
-		a.navItem(1, "章节与正则", "scan-text")
-		a.navItem(2, "封面与排版", "palette")
-		a.navItem(3, "CLI 与日志", "terminal")
+		a.navItem(1, "默认设置", "settings")
+		a.navItem(2, "CLI 与日志", "terminal")
 
 		ui.Spacer()
 

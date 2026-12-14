@@ -7,7 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 队列空着的时候,后三页也得说清楚现状(默认规则、默认排版、示例命令),
+// 队列空着的时候,其余两页也得说清楚现状(默认设置的完整表单、示例命令),
 // 不能只剩一句副标题——那是用户报告「后面的页面没东西」时看到的样子。
 func TestPagesUsableWithEmptyQueue(t *testing.T) {
 	a := newApp()
@@ -15,9 +15,8 @@ func TestPagesUsableWithEmptyQueue(t *testing.T) {
 	tt.Advance(100 * time.Millisecond)
 
 	checks := map[string]string{
-		"章节与正则":   "先在「转换队列」里选中一本书",
-		"封面与排版":   "先在「转换队列」里选中一本书",
-		"CLI 与日志": "命令预览",
+		"默认设置":    "这里改的是新书继承的默认值",
+		"CLI 与日志": "等价 kaf-cli 命令",
 	}
 	for tab, want := range checks {
 		if err := tt.Click(tab); err != nil {

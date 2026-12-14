@@ -89,4 +89,7 @@ func (a *app) finishToast(ok, failed int, target finishTarget) {
 		}
 	}
 	ctx.AddToast(toast)
+	// 窗口不在前台时再发一条系统通知(见 tray.go):最小化去干别的也能收到。
+	// 放在 toast 之后:界面里的提示无论如何先给到。
+	notifyFinished(a, ok, failed, target)
 }

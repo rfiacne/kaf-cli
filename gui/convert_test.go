@@ -138,6 +138,17 @@ func newWindowedApp(t *testing.T) (*app, *ui.Tester) {
 	return a, tt
 }
 
+// openRules 打开某一本的「规则与排版」弹窗（原来要切到「章节与正则」页）。
+func openRules(t *testing.T, a *app, tt *ui.Tester, path string) {
+	t.Helper()
+	it := a.itemAt(path)
+	if it == nil {
+		t.Fatalf("队列里找不到 %q", path)
+	}
+	a.openRules(it)
+	tt.Advance(200 * time.Millisecond)
+}
+
 // settle 一帧一帧地画,直到 cond 成立或超时。后台线程只往窗口投递改动,
 // 画一帧就清一次投递队列,所以「画帧」就是测试里的等。
 func settle(t *testing.T, tt *ui.Tester, cond func() bool) bool {

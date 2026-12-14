@@ -32,9 +32,12 @@ func (a *app) view() {
 		ui.Row().Style(s.Grow(1)).Children(func() {
 			a.navRail()
 			ui.Column().Style(contentStyle).Children(func() {
-				ui.TabPanels(a.page, a.viewQueue, a.viewChapters, a.viewDesign, a.viewConsole)
+				ui.TabPanels(a.page, a.viewQueue, a.viewDefaults, a.viewConsole)
 			})
 		})
 		a.bottomBar()
 	})
+	// 「这本的规则与排版」弹窗：内容与「默认设置」页同一套表单，只是绑到
+	// 点开的那本书（a.editFor）上。放在骨架最后，浮在所有内容之上。
+	a.rulesDialog()
 }

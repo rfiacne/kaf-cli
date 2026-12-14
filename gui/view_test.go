@@ -8,15 +8,15 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 四个标签都能点开,每页显示自己的内容;中文标题能读回来。
+// 三个页签都能点开,每页显示自己的内容;中文标题能读回来。
+// 章节正则/封面排版不再占页签,改由「默认设置」页 + 队列行「规则」弹窗承担（item 30）。
 func TestTabs(t *testing.T) {
 	a := newApp()
 	tt := ui.NewTester(a.view, 1180, 760)
 	for _, want := range []struct{ tab, text string }{
 		{"转换队列", "添加 TXT"},
-		{"章节与正则", "章节标题正则"},
-		{"封面与排版", "这些参数决定"},
-		{"CLI 与日志", "命令预览"},
+		{"默认设置", "正则规则"},
+		{"CLI 与日志", "等价 kaf-cli 命令"},
 	} {
 		if err := tt.Click(want.tab); err != nil {
 			t.Fatalf("click %s: %v", want.tab, err)
