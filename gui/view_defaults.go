@@ -49,6 +49,15 @@ func (a *app) rulesDialog() {
 			return
 		}
 		ui.Overlay(func() {
+			// 遮罩：点抽屉以外的任何地方都关掉（owner 2026-12-14）。它铺满整窗，
+			// 因此会吃掉那一击——这正是想要的行为，别让底层队列同时再选中一行。
+			// 淡淡压暗一点，让「现在在抽屉里」这件事看得出来。
+			// 只铺抽屉左边那块：满窗口铺会盖在抽屉上（遮罩比抽屉后画，压在顶层），
+			// 连抽屉里面都点不动。
+			ui.Box().Style(
+				s.Position(s.Absolute), s.Top(0), s.Left(0), s.Bottom(0), s.Right(drawerW),
+				s.Background(s.RGBA(0, 0, 0, 0.12)),
+			).OnClick(func() { a.editOpen.Set(false) })
 			ui.Column().Style(
 				s.Position(s.Absolute), s.Top(0), s.Right(0), s.Width(drawerW),
 				// 高度必须**明确成窗口高**：绝对定位的容器里 Fill 解成内容高，

@@ -27,6 +27,30 @@ func TestDefaultsPageHasAllCards(t *testing.T) {
 	}
 }
 
+// 抽屉外面随便点一下空白就关（owner 2026-12-14）。
+func TestClickOutsideClosesDrawer(t *testing.T) {
+	a, tt := newWindowedApp(t)
+	a.addPaths(context.Background(), []string{writeTXT(t, "遮罩书.txt")})
+	openRules(t, a, tt, a.items[0].path)
+	if !a.editOpen.Get() {
+		t.Fatal("抽屉没打开")
+	}
+	// 队列区域左侧（抽屉在右边 460px 内），属于「边上空白」。
+	tt.ClickAt(ui.Point{X: 300, Y: 420})
+	tt.Advance(200 * time.Millisecond)
+	if a.editOpen.Get() {
+		t.Errorf("点抽屉外的空白没关掉抽屉,可见文案 %q", tt.Texts())
+	}
+	// 抽屉里面点一下不该关。
+	a.openRules(a.itemAt(a.items[0].path))
+	tt.Advance(200 * time.Millisecond)
+	tt.ClickAt(ui.Point{X: 1180 - 230, Y: 300})
+	tt.Advance(200 * time.Millisecond)
+	if !a.editOpen.Get() {
+		t.Error("点抽屉里面把抽屉关了")
+	}
+}
+
 // 双击行的**空白处**（不是书名）也要开抽屉：owner 2026-12-14 指出，
 // 只在书名上认双击时，点行里别的地方没反应，看起来就像「双击打不开」。
 func TestDoubleClickRowAnywhereOpensRules(t *testing.T) {
