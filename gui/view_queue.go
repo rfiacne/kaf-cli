@@ -112,6 +112,14 @@ func (a *app) viewQueueList() {
 // 这里只管行内内容:稿子的队列行是无描边的平铺行,卡片化是旧版扩展画法。
 func (a *app) queueRow(it queueItem) {
 	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Gap(5)).
+		// 双击**整行**都开抽屉（owner 2026-12-14：只双击书名时，点在行的空白处
+		// 没反应，看起来就像「双击打不开/卡住」）。单次点击仍然只是选中这一行：
+		// 选中由列表自己处理，这里只认鼠标按下的第二下。
+		OnPointer(func(e ui.PointerEvent) {
+			if e.Kind == ui.PointerPress && e.Clicks == 2 {
+				a.openRules(a.itemAt(it.path))
+			}
+		}).
 		Children(func() {
 			ui.Row().Style(s.Gap(shell.gap2), s.Align(s.Center)).Children(func() {
 				ui.Column().Style(s.Grow(1), s.GapY(2)).Children(func() {

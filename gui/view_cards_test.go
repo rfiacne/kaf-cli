@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // 表单页卡片化(设计稿的 form card):每类设置一张卡,卡有题头。
@@ -22,6 +24,27 @@ func TestDefaultsPageHasAllCards(t *testing.T) {
 		if !waitText(tt, want, 2*time.Second) {
 			t.Errorf("默认设置页缺卡片题头 %q,可见文案 %q", want, tt.Texts())
 		}
+	}
+}
+
+// 双击行的**空白处**（不是书名）也要开抽屉：owner 2026-12-14 指出，
+// 只在书名上认双击时，点行里别的地方没反应，看起来就像「双击打不开」。
+func TestDoubleClickRowAnywhereOpensRules(t *testing.T) {
+	a, tt := newWindowedApp(t)
+	a.addPaths(context.Background(), []string{writeTXT(t, "整行双击.txt")})
+	if !waitText(tt, "整行双击", 3*time.Second) {
+		t.Fatalf("队列行没出书名,可见文案 %q", tt.Texts())
+	}
+	// 行尾那块（进度条所在的下半行）离书名很远，属于「行的空白处」。
+	row, ok := tt.Find("整行双击")
+	if !ok {
+		t.Fatalf("找不到行")
+	}
+	p := ui.Point{X: row.X + 40, Y: row.Y + row.H + 14}
+	tt.ClickCount(p, 2)
+	tt.Advance(300 * time.Millisecond)
+	if !a.editOpen.Get() {
+		t.Fatalf("双击行空白处没打开抽屉,可见文案 %q", tt.Texts())
 	}
 }
 
