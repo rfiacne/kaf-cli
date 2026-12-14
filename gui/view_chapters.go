@@ -13,7 +13,9 @@ var ruleStyle = s.Of(s.FontSize(shell.fontMicro), s.Wrap(true), s.LineHeight(1.6
 // 点开的那本书——同一套表单，避免两处漂移。
 // withParse 控制要不要「试解析」那张卡：它要读某本书的 txt，默认设置页没有
 // 文件可读，摆上去只会让人点了报错。
-func (a *app) chapterForm(it *queueItem, withParse bool) {
+// withList 控制试解析结果里那份章节列表：抽屉里地方小，只留一行结果摘要，
+// 完整列表在真正要核对时回「默认设置」页之外的场景已经不需要了。
+func (a *app) chapterForm(it *queueItem, withParse, withList bool) {
 	formCard("正则规则", func() {
 		ui.Text("章节标题正则 -match").Style(labelStyle)
 		ui.TextInput(it.match)
@@ -47,6 +49,9 @@ func (a *app) chapterForm(it *queueItem, withParse bool) {
 				return textOr(it.parseResult.Get(), "还没试过")
 			}).Style(s.FontSize(shell.fontMicro), s.TextColor(shell.textStrong))
 		})
+		if !withList {
+			return
+		}
 		ui.Text("章节列表").Style(labelStyle)
 		// 外层整页已经能滚,这里就给个封顶高度,不然套娃滚动会互相抢。
 		ui.ScrollView().Style(s.MaxHeight(200), s.Width(s.Fill), s.Radius(shell.radiusMd), s.BorderWidth(1),

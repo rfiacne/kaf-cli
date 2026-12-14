@@ -131,6 +131,8 @@ type app struct {
 	// 放进 editFor,再把 editOpen 置 true。
 	editOpen *ui.Signal[bool]
 	editFor  *queueItem
+	// editTab 是抽屉里的页签:0 规则、1 排版。一次只渲染一半表单,滚动更轻。
+	editTab *ui.Signal[int]
 }
 
 func newApp() *app {
@@ -145,6 +147,7 @@ func newApp() *app {
 		done:     ui.NewSignal(0),
 		total:    ui.NewSignal(0),
 		editOpen: ui.NewSignal(false),
+		editTab:  ui.NewSignal(0),
 	}
 	// 日志环在开工前就好:转换期间后台线程要读这个字段,界面同时在搭页面,
 	// 等到打开那一页才建就等于两个人抢一个字段。

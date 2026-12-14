@@ -59,10 +59,26 @@ func TestRowOpensRulesDialog(t *testing.T) {
 	if err := tt.Click("规则"); err != nil {
 		t.Fatalf("点队列行的规则按钮: %v", err)
 	}
-	for _, want := range []string{"只影响这一本", "正则规则", "段落排版"} {
+	// 抽屉分「规则 / 排版」两页签，一次只挂一半（内容太高会卡）。
+	for _, want := range []string{"只影响这一本", "正则规则"} {
 		if !waitText(tt, want, 2*time.Second) {
-			t.Errorf("弹窗缺 %q,可见文案 %q", want, tt.Texts())
+			t.Errorf("抽屉缺 %q,可见文案 %q", want, tt.Texts())
 		}
+	}
+	if err := tt.Click("排版"); err != nil {
+		t.Fatalf("点「排版」页签: %v", err)
+	}
+	for _, want := range []string{"封面图", "段落排版"} {
+		if !waitText(tt, want, 2*time.Second) {
+			t.Errorf("排版页签缺 %q,可见文案 %q", want, tt.Texts())
+		}
+	}
+	// 回到规则页签再关，确认两页来回都正常。
+	if err := tt.Click("规则"); err != nil {
+		t.Fatalf("点「规则」页签: %v", err)
+	}
+	if !waitText(tt, "正则规则", 2*time.Second) {
+		t.Errorf("切回规则页签没恢复,可见文案 %q", tt.Texts())
 	}
 	// 关掉之后弹窗内容消失。
 	if err := tt.Click("关闭"); err != nil {

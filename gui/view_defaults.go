@@ -24,7 +24,7 @@ func (a *app) viewDefaults() {
 		ui.Text("这里改的是新书继承的默认值；某一本要单独不同，在队列那一行点「规则与排版」。").Style(mutedStyle)
 		ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.GapY(8)).Children(func() {
-				a.chapterForm(a.defaults, false)
+				a.chapterForm(a.defaults, false, false)
 				a.designForm(a.defaults)
 			})
 		})
@@ -38,6 +38,10 @@ func (a *app) viewDefaults() {
 // 而这里要的是贴着右缘的一条竖栏（owner 2026-12-12：弹窗改小一点/右侧抽屉）。
 // Overlay 的内容用 Position Absolute 摆在窗口上，因此能精确靠右；它不挡
 // 抽屉以外的指针，改规则时还能点左边的队列——比模态弹窗更适合「查一眼再改」。
+//
+// 分两个页签（规则 / 排版）：两块表单摞在一起时内容高过窗口两倍，滚动时
+// 每滚一格都要重排整棵子树，手感就是 owner 说的「很卡」；一次只挂一半，
+// 滚动与输入都轻。
 func (a *app) rulesDialog() {
 	ui.Show(a.editOpen, func() {
 		it := a.editFor
@@ -46,7 +50,13 @@ func (a *app) rulesDialog() {
 		}
 		ui.Overlay(func() {
 			ui.Column().Style(
-				s.Position(s.Absolute), s.Top(0), s.Right(0), s.Bottom(0), s.Width(drawerW),
+				s.Position(s.Absolute), s.Top(0), s.Right(0), s.Width(drawerW),
+				// 高度必须**明确成窗口高**：绝对定位的容器里 Fill 解成内容高，
+				// 里面的 ScrollView 就拿到一个和内容一样高的视口——看不出可滚溢出，
+				// 滚轮自然没反应（owner 说的「卡」）。
+				// 高度直接问窗口要（a.win.Bounds()），不再用 Context.Size()：
+				// 后者在首帧建树时还是 0，算出来的高度无效，抽屉就退回内容高。
+				s.Height(a.windowHeight()-shell.barH),
 				s.Background(shell.card), s.BorderWidth(1), s.BorderColor(shell.border),
 				s.Padding(16), s.GapY(10),
 			).Children(func() {
@@ -58,15 +68,54 @@ func (a *app) rulesDialog() {
 					ui.Button("关闭").Style(s.FontSize(shell.fontMicro)).OnClick(func() { a.editOpen.Set(false) })
 				})
 				ui.Text("只影响这一本；新书继承「默认设置」页里的值。").Style(mutedStyle)
-				ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-					ui.Column().Style(s.Width(s.Fill), s.GapY(8)).Children(func() {
-						a.chapterForm(it, true)
-						a.designForm(it)
+				// 页签：一次只渲染一半表单。
+				ui.Row().Style(s.Gap(4)).Children(func() {
+					for i, label := range []string{"规则", "排版"} {
+						idx := i
+						on := func() bool { return a.editTab.Get() == idx }
+						ui.Button(label).Style(s.Of(
+							s.FontSize(shell.fontMicro),
+							s.Background(func() s.Color {
+								if on() {
+									return shell.activeBg
+								}
+								return s.Color{}
+							}),
+							s.TextColor(func() s.Color {
+								if on() {
+									return shell.activeFg
+								}
+								return s.Color{}
+							}),
+						)).OnClick(func() { a.editTab.Set(idx) })
+					}
+				})
+				ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
+					ui.DynamicOn(a.editTab.Get, func(tab int) {
+						ui.Column().Style(s.Width(s.Fill), s.GapY(8)).Children(func() {
+							if tab == 0 {
+								a.chapterForm(it, true, false)
+								return
+							}
+							a.designForm(it)
+						})
 					})
 				})
 			})
 		})
 	})
+}
+
+// windowHeight 是窗口内容区的高度（DIP）。没开窗（单测）时给个稳妥的默认值，
+// 抽屉在测试里也能被量到有界高度。
+func (a *app) windowHeight() float32 {
+	if a.win == nil {
+		return 760
+	}
+	if h := float32(a.win.Bounds().Height); h > 200 {
+		return h
+	}
+	return 760
 }
 
 // drawerW 是右侧抽屉的宽度。够放下一行完整正则输入框，又不至于把队列遮死。

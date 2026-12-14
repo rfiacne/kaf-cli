@@ -17,8 +17,11 @@ func TestRulesDrawerFitsRightSide(t *testing.T) {
 	a, tt := newWindowedApp(t)
 	a.addPaths(context.Background(), []string{writeTXT(t, "一本.txt")})
 	openRules(t, a, tt, a.sel.Get())
+	if err := tt.Click("排版"); err != nil {
+		t.Fatalf("点「排版」页签: %v", err)
+	}
 	if !waitText(tt, "封面图", 2*time.Second) {
-		t.Fatalf("弹窗里没出排版表单,可见文案 %q", tt.Texts())
+		t.Fatalf("抽屉里没出排版表单,可见文案 %q", tt.Texts())
 	}
 	closeBtn, ok := tt.Find("关闭")
 	if !ok {
