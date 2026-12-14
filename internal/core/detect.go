@@ -88,7 +88,7 @@ var (
 	// emptyBracketReg 匹配噪声被清洗后剩下的空括号。
 	emptyBracketReg = regexp.MustCompile(`[（(【\[]\s*[)）】\]]`)
 	// trailingCreditReg 匹配作者末尾的「著」「译」署名。
-	trailingCreditReg = regexp.MustCompile(`(?:著|译)$`)
+	trailingCreditReg = regexp.MustCompile(`[著译]$`)
 
 	// filenameAuthorTitleReg 匹配「作者：远瞳《希灵帝国》.txt」。
 	filenameAuthorTitleReg = regexp.MustCompile(`^作者[：:]\s*(.+?)《(.+?)》\.txt$`)
@@ -153,7 +153,9 @@ func readHeadLines(book *model.Book, maxLines int) []string {
 	if err != nil {
 		return nil
 	}
-	defer f.Close()
+	// 只读一遍就在这层关掉；关失败也没有补救动作（靠 GC 也行），
+	// 但 errcheck 要求显式忽略，于是在这里写清楚是「有意忽略」。
+	defer func() { _ = f.Close() }()
 
 	br := bufio.NewReaderSize(f, detectHeadBytes)
 	head, err := br.Peek(detectHeadBytes)
@@ -212,7 +214,7 @@ func extractMetaFromContent(lines []string, maxLen int) (title, author string) {
 			continue
 		}
 		// 独占一行的《X》:书名号之后只剩噪声(如「（校对版全本）」)才算书名。
-		if m := bracketTitleReg.FindStringSubmatch(line); m != nil && cleanMetaNoise(line[len(m[0]):]) == "" {
+		if m := bracketTitleReg.FindStringSubmatch(line); len(m) > 0 && cleanMetaNoise(line[len(m[0]):]) == "" {
 			if title == "" {
 				title = cleanTitleStrong(m[1], maxLen)
 			}
@@ -369,7 +371,7 @@ func cleanTitleLevel(s string, maxLen int, strong bool) string {
 func cleanAuthor(s string, maxLen int) string {
 	a := cleanMetaNoise(s)
 	a = trailingCreditReg.ReplaceAllString(a, "")
-	a = strings.Trim(a, " ，。、；：:;,..!?！？·")
+	a = strings.Trim(a, " ，。、；：:;,.!?！？·")
 	a = strings.TrimSpace(a)
 	if a == "" || utf8.RuneCountInString(a) > normalizeMetaLen(maxLen) {
 		return ""

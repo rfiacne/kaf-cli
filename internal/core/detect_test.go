@@ -6,9 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ystyle/kaf-cli/internal/model"
 	"golang.org/x/text/encoding/simplifiedchinese"
 	"golang.org/x/text/transform"
+
+	"github.com/ystyle/kaf-cli/internal/model"
 )
 
 // 识别规则逐条给「真实样本 + 反向样本」:
@@ -465,8 +466,8 @@ func TestDetectBookMetaSource(t *testing.T) {
 		t.Errorf("都没识别出时期望全空, 实际 %+v", meta)
 	}
 
-	if meta := DetectBookMeta(nil); meta != (BookMeta{}) {
-		t.Errorf("nil book 期望全空, 实际 %+v", meta)
+	if nilMeta := DetectBookMeta(nil); nilMeta != (BookMeta{}) {
+		t.Errorf("nil book 期望全空, 实际 %+v", nilMeta)
 	}
 	// 文件不存在也只在文件名层找,不报错也不 panic。
 	meta = DetectBookMeta(&model.Book{Filename: filepath.Join(dir, "不存在的书 - 某某.txt")})
