@@ -148,30 +148,40 @@ func detectContentMeta(book *model.Book, maxLen int) (title, author string) {
 // readHeadLines 读取文件开头最多 maxLines 个非空行(已 TrimSpace):
 // 只读前 detectHeadBytes 字节,编码探测与 readTxt 共用 pickEncoding/pickDecoder,
 // 非 UTF-8 也只转码这几个字节。任何读取失败返回 nil——识别是锦上添花,不报错。
+//
+// 关文件走 closeFile(与 parser.go 同一口径:已有错误原样保留,否则把关闭失败
+// 当错误)。只读句柄关失败说明不了什么,但对调用方来说仍是「没读到」,
+// 返回 nil 即可。
 func readHeadLines(book *model.Book, maxLines int) []string {
 	f, err := os.Open(book.Filename)
 	if err != nil {
 		return nil
 	}
-	// 只读一遍就在这层关掉；关失败也没有补救动作（靠 GC 也行），
-	// 但 errcheck 要求显式忽略，于是在这里写清楚是「有意忽略」。
-	defer func() { _ = f.Close() }()
+	lines, err := headLinesOf(f, book, maxLines)
+	if cerr := closeFile(f, err); cerr != nil {
+		return nil
+	}
+	return lines
+}
 
+// headLinesOf 是 readHeadLines 里真正干活的那半:只管读,不管关。
+// 分成两层是为了让关闭错误有明确去处,而不是写一个 check-blank 的 defer。
+func headLinesOf(f *os.File, book *model.Book, maxLines int) ([]string, error) {
 	br := bufio.NewReaderSize(f, detectHeadBytes)
 	head, err := br.Peek(detectHeadBytes)
 	if len(head) == 0 || (err != nil && !errors.Is(err, io.EOF)) {
-		return nil
+		return nil, err
 	}
 	enc, encName, err := pickEncoding(book, head)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	head = bytes.TrimPrefix(head, utf8BOM)
 	// 截断处可能正好切开一个多字节字符,transform 会带 ErrShortSrc 返回已解出的部分,
 	// 尾部那一行残行匹配不上任何元信息规则,丢弃即可。
 	out, _, derr := transform.Bytes(pickDecoder(enc, encName), head)
 	if len(out) == 0 && derr != nil {
-		return nil
+		return nil, derr
 	}
 
 	var lines []string
@@ -187,7 +197,7 @@ func readHeadLines(book *model.Book, maxLines int) []string {
 			lines = append(lines, s)
 		}
 	}
-	return lines
+	return lines, nil
 }
 
 // extractMetaFromContent 从正文开头的非空行识别书名和作者,纯函数,直接单测。
