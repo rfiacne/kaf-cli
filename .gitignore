@@ -18,3 +18,5 @@ samples
 /main
 # justfile:build 的产物目录，同样带前导斜杠。
 /dist/
+# pi 的本地状态目录（agent 工具写的，不入库）。
+/.pi/

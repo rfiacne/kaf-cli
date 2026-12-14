@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>kaf-cli — 桌面端电子书转换器</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      user-select: none;
+    }
+    input, textarea, select, pre {
+      user-select: text;
+    }
+    .font-mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    .desktop-bg {
+      background: radial-gradient(circle at 15% 20%, #263147 0%, #141923 55%, #0d1017 100%);
+    }
+    .desktop-bg.light {
+      background: radial-gradient(circle at 15% 20%, #e2e8f0 0%, #cbd5e1 60%, #94a3b8 100%);
+    }
+    .win-frame {
+      box-shadow: 0 28px 70px -15px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.1);
+    }
+    .drop-active {
+      outline: 2px dashed #2563eb;
+      outline-offset: -4px;
+      background-color: rgba(37, 99, 235, 0.08) !important;
+    }
+    ::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body class="desktop-bg min-h-screen flex flex-col items-center justify-center p-2 sm:p-4 text-slate-800">
+
+  <!-- In-app Toast -->
+  <div id="toast" class="fixed bottom-4 right-4 z-50 pointer-events-none opacity-0 translate-y-2 transition-all duration-200">
+    <div class="px-3.5 py-2 rounded-lg bg-slate-900 text-white text-xs font-medium shadow-xl border border-slate-700 flex items-center gap-2">
+      <i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-emerald-400"></i>
+      <span id="toast-msg">操作完成</span>
+    </div>
+  </div>
+
+  <!-- Top Desktop Switcher -->
+  <div class="w-full max-w-[1120px] mb-2 flex items-center justify-between text-[11px] text-slate-300 px-1">
+    <span class="opacity-80">kaf-cli 桌面端 GUI（支持直接拖入本地 .txt 文件）</span>
+    <div class="flex items-center gap-2">
+      <button id="os-style-btn" type="button" class="px-2.5 py-1 rounded bg-white/10 hover:bg-white/20 text-slate-200 transition-colors">
+        窗口：<span id="os-style-label">macOS</span>
+      </button>
+      <button id="bg-style-btn" type="button" class="px-2.5 py-1 rounded bg-white/10 hover:bg-white/20 text-slate-200 transition-colors">
+        壁纸：<span id="bg-style-label">深色</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Landscape Desktop Window (16:10 proportion) -->
+  <div id="app-window" class="w-full max-w-[1120px] bg-white text-slate-800 rounded-xl overflow-hidden win-frame flex flex-col border border-slate-300/70" style="height: 600px;">
+
+    <!-- Titlebar -->
+    <div id="titlebar" class="h-10 bg-[#F3F4F6] border-b border-slate-200 px-3.5 flex items-center justify-between shrink-0">
+      <!-- macOS Traffic Lights -->
+      <div id="mac-controls" class="flex items-center gap-2 w-20">
+        <button id="mac-close" type="button" title="关闭" class="w-3 h-3 rounded-full bg-[#FF5F56] border border-[#E0443E]"></button>
+        <button id="mac-min" type="button" title="最小化" class="w-3 h-3 rounded-full bg-[#FFBD2E] border border-[#DEA123]"></button>
+        <button id="mac-max" type="button" title="全屏" class="w-3 h-3 rounded-full bg-[#27C93F] border border-[#1AAB29]"></button>
+      </div>
+
+      <!-- Window Title -->
+      <div class="flex items-center gap-2 text-xs font-semibold text-slate-700">
+        <span class="w-5 h-5 rounded-md bg-blue-600 text-white flex items-center justify-center shadow-sm">
+          <i data-lucide="book-open" class="w-3 h-3"></i>
+        </span>
+        <span>kaf-cli — TXT 电子书转换器</span>
+      </div>
+
+      <!-- Win11 Controls (hidden in macOS mode) -->
+      <div id="win-controls" class="hidden items-center gap-1 w-20 justify-end">
+        <button id="win-min" type="button" class="w-7 h-6 rounded hover:bg-slate-200 flex items-center justify-center text-slate-600"><i data-lucide="minus" class="w-3.5 h-3.5"></i></button>
+        <button id="win-max" type="button" class="w-7 h-6 rounded hover:bg-slate-200 flex items-center justify-center text-slate-600"><i data-lucide="square" class="w-3 h-3"></i></button>
+        <button id="win-close" type="button" class="w-7 h-6 rounded hover:bg-red-500 hover:text-white flex items-center justify-center text-slate-600"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
+      </div>
+      <div id="mac-spacer" class="w-20"></div>
+    </div>
+
+    <!-- Horizontal Body: Left Navigation Rail + Right Content -->
+    <div class="flex-1 flex min-h-0 overflow-hidden">
+
+      <!-- Left Sidebar Rail (Fixed horizontal width on sm+) -->
+      <aside class="w-44 sm:w-52 bg-[#F8FAFC] border-r border-slate-200 flex flex-col justify-between shrink-0">
+        <div class="p-2.5 space-y-1">
+          <button type="button" data-nav="queue" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-colors">
+            <i data-lucide="list-checks" class="w-4 h-4 shrink-0"></i>
+            <span>转换队列</span>
+            <span id="nav-queue-badge" class="ml-auto text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-600">2</span>
+          </button>
+          <button type="button" data-nav="regex" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-colors">
+            <i data-lucide="scan-text" class="w-4 h-4 shrink-0"></i>
+            <span>章节与正则</span>
+          </button>
+          <button type="button" data-nav="design" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-colors">
+            <i data-lucide="palette" class="w-4 h-4 shrink-0"></i>
+            <span>封面与排版</span>
+          </button>
+          <button type="button" data-nav="logs" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-colors">
+            <i data-lucide="terminal" class="w-4 h-4 shrink-0"></i>
+            <span>CLI 与日志</span>
+          </button>
+        </div>
+
+        <!-- Compact Dropzone in Left Rail -->
+        <div class="p-2.5 border-t border-slate-200 space-y-2">
+          <label id="dropzone" for="file-picker" class="block cursor-pointer p-3 rounded-lg border border-dashed border-slate-300 hover:border-blue-500 bg-white text-center transition-colors">
+            <input id="file-picker" type="file" accept=".txt,text/plain" multiple class="hidden" />
+            <i data-lucide="file-plus" class="w-4 h-4 mx-auto text-blue-600 mb-1"></i>
+            <div class="text-[11px] font-medium text-slate-700">添加 / 拖入 TXT</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">自动识别编码与书名</div>
+          </label>
+          <div class="text-[10px] text-slate-400 px-1 flex items-center justify-between">
+            <span>Go + kindlegen</span>
+            <span>Mulan PSL</span>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main Workspace Area -->
+      <main class="flex-1 bg-white flex flex-col min-w-0 min-h-0 overflow-hidden">
+
+        <!-- VIEW 1: Queue + Quick Metadata (Horizontal Split) -->
+        <div id="view-queue" class="view-panel flex-1 grid grid-cols-12 min-h-0 overflow-hidden">
+          <!-- Queue List -->
+          <div class="col-span-7 border-r border-slate-200 flex flex-col min-h-0">
+            <div class="px-4 py-2.5 border-b border-slate-200 flex items-center justify-between bg-slate-50/70 shrink-0">
+              <span class="text-xs font-semibold text-slate-700">待处理文件列表</span>
+              <button id="clear-queue-btn" type="button" class="text-[11px] text-slate-500 hover:text-red-600 transition-colors">清空</button>
+            </div>
+            <div id="queue-list" class="flex-1 overflow-y-auto divide-y divide-slate-100"></div>
+          </div>
+
+          <!-- Selected Item Quick Properties -->
+          <div class="col-span-5 bg-[#FAFAFA] p-4 overflow-y-auto space-y-3.5">
+            <div class="text-xs font-semibold text-slate-700">当前选中任务</div>
+            <div>
+              <label for="f-bookname" class="block text-[11px] text-slate-500 mb-1">书名 (-bookname)</label>
+              <input id="f-bookname" type="text" class="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs bg-white focus:outline-none focus:border-blue-500" />
+            </div>
+            <div>
+              <label for="f-author" class="block text-[11px] text-slate-500 mb-1">作者 (-author)</label>
+              <input id="f-author" type="text" class="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs bg-white focus:outline-none focus:border-blue-500" />
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label for="f-lang" class="block text-[11px] text-slate-500 mb-1">语言 (-lang)</label>
+                <select id="f-lang" class="w-full px-2 py-1.5 rounded-md border border-slate-300 text-xs bg-white">
+                  <option value="zh">简体中文 (zh)</option>
+                  <option value="zh-TW">繁体中文 (zh-TW)</option>
+                  <option value="en">English (en)</option>
+                </select>
+              </div>
+              <div>
+                <label for="f-encoding" class="block text-[11px] text-slate-500 mb-1">文本编码</label>
+                <select id="f-encoding" class="w-full px-2 py-1.5 rounded-md border border-slate-300 text-xs bg-white">
+                  <option value="auto">自动探测</option>
+                  <option value="utf-8">UTF-8</option>
+                  <option value="gb18030">GB18030</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <span class="block text-[11px] text-slate-500 mb-1.5">输出格式 (-format)</span>
+              <div class="flex flex-wrap gap-3 text-xs">
+                <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input id="fmt-epub" type="checkbox" checked class="rounded text-blue-600" />
+                  <span class="font-mono">EPUB</span>
+                </label>
+                <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input id="fmt-azw3" type="checkbox" class="rounded text-blue-600" />
+                  <span class="font-mono">AZW3</span>
+                </label>
+                <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input id="fmt-mobi" type="checkbox" class="rounded text-blue-600" />
+                  <span class="font-mono">MOBI</span>
+                </label>
+              </div>
+            </div>
+            <label class="flex items-center gap-2 text-[11px] text-slate-600 cursor-pointer pt-1">
+              <input id="f-no-telemetry" type="checkbox" class="rounded text-blue-600" />
+              <span>禁用匿名统计 (<code class="font-mono">KAF_CLI_NO_TELEMETRY=1</code>)</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- VIEW 2: Regex & Live Chapter Tree (Horizontal Split) -->
+        <div id="view-regex" class="view-panel hidden flex-1 grid grid-cols-12 min-h-0 overflow-hidden">
+          <div class="col-span-6 border-r border-slate-200 p-4 overflow-y-auto space-y-3.5">
+            <div class="text-xs font-semibold text-slate-700">章节与卷识别规则</div>
+            <div>
+              <label for="f-match" class="block text-[11px] text-slate-500 mb-1">章节标题正则 (-match)</label>
+              <input id="f-match" type="text" value="^第[零一二三四五六七八九十百千万0-9]+[章回节集]" class="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs font-mono bg-white" />
+            </div>
+            <div>
+              <label for="f-vol-match" class="block text-[11px] text-slate-500 mb-1">卷标题正则 (-volume-match)</label>
+              <input id="f-vol-match" type="text" value="^第[零一二三四五六七八九十百千万0-9]+卷" class="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs font-mono bg-white" />
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label for="f-exclude" class="block text-[11px] text-slate-500 mb-1">排除规则 (-exclude)</label>
+                <input id="f-exclude" type="text" placeholder="如：求月票" class="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs font-mono bg-white" />
+              </div>
+              <div>
+                <label for="f-unknown" class="block text-[11px] text-slate-500 mb-1">未识别标题</label>
+                <input id="f-unknown" type="text" value="序章" class="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs bg-white" />
+              </div>
+            </div>
+            <label class="flex items-center gap-2 text-xs text-slate-600 cursor-pointer pt-1">
+              <input id="f-separate" type="checkbox" class="rounded text-blue-600" />
+              <span>章节序号与标题分离 (-separate-chapter-number)</span>
+            </label>
+          </div>
+
+          <!-- Matched Chapters Preview -->
+          <div class="col-span-6 bg-[#FAFAFA] flex flex-col min-h-0">
+            <div class="px-4 py-2.5 border-b border-slate-200 flex items-center justify-between text-xs font-semibold text-slate-700 shrink-0">
+              <span>实时匹配目录</span>
+              <span id="regex-match-count" class="font-mono text-[11px] text-blue-600">0 章</span>
+            </div>
+            <div id="regex-chapter-list" class="flex-1 overflow-y-auto p-2 space-y-1 text-xs"></div>
+          </div>
+        </div>
+
+        <!-- VIEW 3: Cover & Typography (Horizontal Split) -->
+        <div id="view-design" class="view-panel hidden flex-1 grid grid-cols-12 min-h-0 overflow-hidden">
+          <div class="col-span-6 border-r border-slate-200 p-4 overflow-y-auto space-y-3.5">
+            <div class="text-xs font-semibold text-slate-700">封面与正文排版</div>
+            <div class="flex gap-3 text-xs">
+              <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                <input type="radio" name="cover-mode" value="orly" checked class="text-blue-600" />
+                <span>Orly 封面</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                <input type="radio" name="cover-mode" value="file" class="text-blue-600" />
+                <span>本地 cover.png</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                <input type="radio" name="cover-mode" value="none" class="text-blue-600" />
+                <span>无封面</span>
+              </label>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label for="f-orly-color" class="block text-[11px] text-slate-500 mb-1">Orly 颜色</label>
+                <div class="flex items-center gap-2">
+                  <input id="f-orly-color" type="color" value="#2563EB" class="w-8 h-7 rounded border border-slate-300 cursor-pointer" />
+                  <span id="orly-color-text" class="text-xs font-mono text-slate-600">#2563EB</span>
+                </div>
+              </div>
+              <div>
+                <label for="f-orly-idx" class="block text-[11px] text-slate-500 mb-1">图案索引：<span id="orly-idx-text" class="font-mono">7</span></label>
+                <input id="f-orly-idx" type="range" min="0" max="42" value="7" class="w-full accent-blue-600 mt-1" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2">
+              <div>
+                <label for="f-align" class="block text-[11px] text-slate-500 mb-1">标题对齐</label>
+                <select id="f-align" class="w-full px-2 py-1.5 rounded border border-slate-300 text-xs bg-white">
+                  <option value="center">居中</option>
+                  <option value="left">左对齐</option>
+                  <option value="right">右对齐</option>
+                </select>
+              </div>
+              <div>
+                <label for="f-indent" class="block text-[11px] text-slate-500 mb-1">缩进：<span id="indent-text" class="font-mono">2</span>字</label>
+                <input id="f-indent" type="range" min="0" max="4" value="2" class="w-full accent-blue-600 mt-2" />
+              </div>
+              <div>
+                <label for="f-lh" class="block text-[11px] text-slate-500 mb-1">行高：<span id="lh-text" class="font-mono">1.8</span></label>
+                <input id="f-lh" type="range" min="1.2" max="2.4" step="0.1" value="1.8" class="w-full accent-blue-600 mt-2" />
+              </div>
+            </div>
+
+            <div>
+              <label for="f-css" class="block text-[11px] text-slate-500 mb-1">自定义 CSS (-custom-css)</label>
+              <textarea id="f-css" rows="2" placeholder="p { color: #2b2b2b; }" class="w-full px-2.5 py-1.5 rounded-md border border-slate-300 text-xs font-mono bg-white"></textarea>
+            </div>
+          </div>
+
+          <!-- Side-by-side Cover & Page Preview -->
+          <div class="col-span-6 bg-[#F1F5F9] p-4 flex items-center justify-center gap-3 overflow-hidden">
+            <div id="mini-cover" class="w-32 h-44 rounded-lg border border-slate-300 bg-white shadow-md overflow-hidden flex flex-col justify-between p-2.5 shrink-0">
+              <div id="mini-cover-bar" class="h-2 w-full bg-blue-600 rounded-sm"></div>
+              <div class="my-auto text-center">
+                <div id="mini-cover-title" class="text-xs font-bold text-slate-800 leading-snug">希灵帝国</div>
+                <div id="mini-cover-author" class="text-[10px] text-slate-500 mt-1">远瞳</div>
+              </div>
+              <div class="text-[9px] font-mono text-slate-400 text-right">EPUB</div>
+            </div>
+
+            <div class="flex-1 h-44 rounded-lg border border-slate-300 bg-[#FAF8F5] shadow-md p-3 overflow-hidden flex flex-col">
+              <div id="pv-vol" class="border-y border-double border-slate-400 py-0.5 text-center text-[10px] font-bold text-slate-600 mb-2">第一卷 初入星海</div>
+              <div id="pv-title" class="font-bold text-xs text-slate-800 mb-1.5 text-center">第一章 意外的觉醒</div>
+              <div id="pv-body" class="text-[10px] text-slate-600 overflow-hidden space-y-1"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- VIEW 4: CLI & Console Logs -->
+        <div id="view-logs" class="view-panel hidden flex-1 flex flex-col p-4 space-y-3 min-h-0 overflow-hidden">
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-semibold text-slate-700">等价 kaf-cli 命令</span>
+              <button id="copy-cmd-inline" type="button" class="text-[11px] text-blue-600 hover:underline">复制命令</button>
+            </div>
+            <pre id="cli-preview" class="p-3 rounded-lg bg-slate-900 text-emerald-400 font-mono text-[11px] whitespace-pre-wrap break-all"></pre>
+          </div>
+          <div class="flex-1 flex flex-col min-h-0">
+            <span class="text-xs font-semibold text-slate-700 mb-1.5">运行日志</span>
+            <div id="console-pane" class="flex-1 p-3 rounded-lg bg-slate-950 text-slate-300 font-mono text-[11px] overflow-y-auto space-y-1">
+              <div>[10:55:00] [INFO] kaf-cli GUI 已就绪 (Go + kindlegen)。</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Action & Status Bar -->
+        <footer class="h-12 bg-[#F8FAFC] border-t border-slate-200 px-4 flex items-center justify-between gap-3 shrink-0">
+          <div class="flex items-center gap-3 min-w-0">
+            <span id="status-text" class="flex items-center gap-1.5 text-xs text-slate-600 truncate">
+              <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+              就绪
+            </span>
+            <div class="hidden sm:flex items-center gap-2">
+              <div class="w-28 h-2 rounded-full bg-slate-200 overflow-hidden">
+                <div id="total-progress" class="h-full bg-blue-600 transition-all duration-300" style="width: 0%;"></div>
+              </div>
+              <span id="progress-pct" class="font-mono text-[11px] text-slate-500">0%</span>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 shrink-0">
+            <button id="copy-cmd-btn" type="button" class="px-3 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-xs font-medium text-slate-700 transition-colors">
+              复制 CLI
+            </button>
+            <button id="start-convert-btn" type="button" class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm transition-colors">
+              <i data-lucide="play" class="w-3.5 h-3.5"></i>
+              开始转换 (EPUB)
+            </button>
+          </div>
+        </footer>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var SAMPLE_NOVEL = [
+        '第一卷 初入星海',
+        '第一章 意外的觉醒',
+        '清晨的阳光透过窗帘缝隙洒在书桌上，桌角放着一本泛黄的笔记本。',
+        '陈俊揉了揉眼睛，看着窗外车水马龙的街道，突然意识到今天有些不一样。',
+        '第二章 控制台的微光',
+        '推开地下室的铁门，角落里那台早已断电的老式终端竟然自己亮起了微弱的绿光。',
+        '第二卷 帝国的黎明',
+        '第三章 跨越星门',
+        '当第一座星门在近地轨道缓缓展开时，整个世界的通讯频道都安静了下来。'
+      ].join('\n');
+
+      var state = {
+        osStyle: 'mac',
+        lightBg: false,
+        activeNav: 'queue',
+        selectedId: 1,
+        nextId: 3,
+        queue: [
+          {
+            id: 1,
+            filename: '《希灵帝国》（校对版全本）作者：远瞳.txt',
+            bookname: '希灵帝国',
+            author: '远瞳',
+            rawText: SAMPLE_NOVEL,
+            chapters: [],
+            status: '待转换'
+          },
+          {
+            id: 2,
+            filename: '全职法师.txt',
+            bookname: '全职法师',
+            author: '乱',
+            rawText: '第一章 世界的变迁\n一觉醒来，世界大变。熟悉的高中传授的是魔法。\n第二章 魔法觉醒\n今天是全校高一新生魔法觉醒的日子。',
+            chapters: [],
+            status: '已完成'
+          }
+        ]
+      };
+
+      function escapeHtml(s) {
+        return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      }
+
+      function log(msg, level) {
+        var c = document.getElementById('console-pane');
+        var now = new Date();
+        var ts = [now.getHours(), now.getMinutes(), now.getSeconds()].map(function (n) { return String(n).padStart(2, '0'); }).join(':');
+        var div = document.createElement('div');
+        div.textContent = '[' + ts + '] [' + (level || 'INFO') + '] ' + msg;
+        if (level === 'OK') div.className = 'text-emerald-400';
+        c.appendChild(div);
+        c.scrollTop = c.scrollHeight;
+      }
+
+      var toastTimer = null;
+      function showToast(msg) {
+        var t = document.getElementById('toast');
+        document.getElementById('toast-msg').textContent = msg;
+        t.classList.remove('opacity-0', 'translate-y-2');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { t.classList.add('opacity-0', 'translate-y-2'); }, 2000);
+      }
+
+      function copyText(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () { showToast('命令已复制'); }).catch(function () { fallbackCopy(text); });
+        } else {
+          fallbackCopy(text);
+        }
+      }
+
+      function fallbackCopy(text) {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); showToast('命令已复制'); } catch (e) {}
+        document.body.removeChild(ta);
+      }
+
+      function parseItemChapters(item) {
+        var chPat = document.getElementById('f-match').value.trim();
+        var volPat = document.getElementById('f-vol-match').value.trim();
+        var exPat = document.getElementById('f-exclude').value.trim();
+        var unknown = document.getElementById('f-unknown').value.trim() || '序章';
+        var chRe = null, volRe = null, exRe = null;
+        try { if (chPat) chRe = new RegExp(chPat); } catch (e) {}
+        try { if (volPat) volRe = new RegExp(volPat); } catch (e) {}
+        try { if (exPat) exRe = new RegExp(exPat); } catch (e) {}
+
+        var lines = item.rawText.replace(/\r\n/g, '\n').split('\n');
+        var chapters = [], curVol = '', curCh = null;
+        lines.forEach(function (raw) {
+          var line = raw.trim();
+          if (!line) return;
+          if (exRe && exRe.test(line)) return;
+          if (volRe && volRe.test(line) && line.length < 45) { curVol = line; return; }
+          if (chRe && chRe.test(line) && line.length < 60) {
+            if (curCh) chapters.push(curCh);
+            curCh = { volume: curVol, title: line, paragraphs: [] };
+            return;
+          }
+          if (!curCh) curCh = { volume: curVol, title: unknown, paragraphs: [] };
+          curCh.paragraphs.push(line);
+        });
+        if (curCh) chapters.push(curCh);
+        if (!chapters.length) chapters.push({ volume: '', title: unknown, paragraphs: ['（无正文）'] });
+        item.chapters = chapters;
+      }
+
+      function getSelectedItem() {
+        return state.queue.find(function (i) { return i.id === state.selectedId; }) || state.queue[0] || null;
+      }
+
+      function getSelectedFormats() {
+        var fmts = [];
+        if (document.getElementById('fmt-epub').checked) fmts.push('EPUB');
+        if (document.getElementById('fmt-azw3').checked) fmts.push('AZW3');
+        if (document.getElementById('fmt-mobi').checked) fmts.push('MOBI');
+        return fmts.length ? fmts : ['EPUB'];
+      }
+
+      function renderQueue() {
+        document.getElementById('nav-queue-badge').textContent = state.queue.length;
+        var list = document.getElementById('queue-list');
+        var fmt = getSelectedFormats().join('/');
+        if (!state.queue.length) {
+          list.innerHTML = '<div class="p-8 text-center text-xs text-slate-400">队列为空，请从左下角添加或拖入 .txt 文件</div>';
+          return;
+        }
+        list.innerHTML = state.queue.map(function (item) {
+          var active = item.id === state.selectedId;
+          var statusCls = item.status === '已完成' ? 'text-emerald-600 bg-emerald-50' : (item.status === '转换中' ? 'text-blue-600 bg-blue-50' : 'text-slate-500 bg-slate-100');
+          return '<button type="button" data-qid="' + item.id + '" class="q-row w-full px-4 py-2.5 flex items-center justify-between gap-2 text-left transition-colors ' + (active ? 'bg-blue-50/90' : 'hover:bg-slate-50') + '">' +
+            '<div class="min-w-0">' +
+              '<div class="text-xs font-medium text-slate-800 truncate">' + escapeHtml(item.bookname) + '</div>' +
+              '<div class="text-[10px] text-slate-400 truncate">' + escapeHtml(item.filename) + ' · ' + item.chapters.length + ' 章 · ' + fmt + '</div>' +
+            '</div>' +
+            '<span class="text-[10px] font-medium px-2 py-0.5 rounded shrink-0 ' + statusCls + '">' + item.status + '</span>' +
+          '</button>';
+        }).join('');
+
+        list.querySelectorAll('.q-row').forEach(function (r) {
+          r.addEventListener('click', function () {
+            state.selectedId = parseInt(r.getAttribute('data-qid'), 10);
+            syncInspector();
+            renderQueue();
+          });
+        });
+      }
+
+      function buildCliCommand() {
+        var item = getSelectedItem();
+        if (!item) return 'kaf-cli -h';
+        var fmts = getSelectedFormats();
+        var fmtArg = fmts.length === 3 ? 'all' : fmts[0].toLowerCase();
+        var parts = [];
+        if (document.getElementById('f-no-telemetry').checked) parts.push('KAF_CLI_NO_TELEMETRY=1');
+        parts.push('kaf-cli');
+        parts.push('-filename "' + item.filename + '"');
+        if (item.bookname) parts.push('-bookname "' + item.bookname + '"');
+        if (item.author) parts.push('-author "' + item.author + '"');
+        parts.push('-format ' + fmtArg);
+        var coverMode = document.querySelector('input[name="cover-mode"]:checked').value;
+        if (coverMode === 'orly') {
+          parts.push('-cover-orly-color "' + document.getElementById('f-orly-color').value + '"');
+          parts.push('-cover-orly-idx ' + document.getElementById('f-orly-idx').value);
+        } else if (coverMode === 'file') {
+          parts.push('-cover cover.png');
+        }
+        var align = document.getElementById('f-align').value;
+        var indent = document.getElementById('f-indent').value;
+        var lh = document.getElementById('f-lh').value;
+        if (align !== 'center') parts.push('-align ' + align);
+        if (indent !== '2') parts.push('-indent ' + indent);
+        if (lh !== '1.8') parts.push('-line-height ' + lh);
+        if (document.getElementById('f-separate').checked) parts.push('-separate-chapter-number');
+        return parts.join(' ');
+      }
+
+      function syncInspector() {
+        var item = getSelectedItem();
+        if (!item) return;
+        document.getElementById('f-bookname').value = item.bookname;
+        document.getElementById('f-author').value = item.author;
+        document.getElementById('mini-cover-title').textContent = item.bookname;
+        document.getElementById('mini-cover-author').textContent = item.author;
+
+        document.getElementById('regex-match-count').textContent = item.chapters.length + ' 章';
+        document.getElementById('regex-chapter-list').innerHTML = item.chapters.map(function (c) {
+          return '<div class="px-2.5 py-1 rounded bg-white border border-slate-200/70 truncate text-slate-700">' +
+            (c.volume ? '<span class="text-[10px] text-blue-600 mr-1.5">[' + escapeHtml(c.volume) + ']</span>' : '') +
+            escapeHtml(c.title) + '</div>';
+        }).join('');
+
+        var ch = item.chapters[0] || { volume: '', title: '无章节', paragraphs: [] };
+        document.getElementById('pv-vol').textContent = ch.volume || '正文';
+        var pvTitle = document.getElementById('pv-title');
+        pvTitle.style.textAlign = document.getElementById('f-align').value;
+        pvTitle.textContent = ch.title;
+        var indent = document.getElementById('f-indent').value;
+        var lh = document.getElementById('f-lh').value;
+        document.getElementById('pv-body').innerHTML = ch.paragraphs.map(function (p) {
+          return '<p style="text-indent:' + indent + 'em; line-height:' + lh + ';">' + escapeHtml(p) + '</p>';
+        }).join('');
+
+        document.getElementById('cli-preview').textContent = buildCliCommand();
+      }
+
+      function setNav(name) {
+        state.activeNav = name;
+        document.querySelectorAll('.nav-btn').forEach(function (b) {
+          var active = b.getAttribute('data-nav') === name;
+          b.classList.toggle('bg-blue-50', active);
+          b.classList.toggle('text-blue-700', active);
+          b.classList.toggle('text-slate-600', !active);
+          b.classList.toggle('hover:bg-slate-200/60', !active);
+        });
+        document.querySelectorAll('.view-panel').forEach(function (v) {
+          v.classList.toggle('hidden', v.id !== 'view-' + name);
+        });
+        if (name === 'logs') {
+          document.getElementById('cli-preview').textContent = buildCliCommand();
+        }
+      }
+
+      document.querySelectorAll('.nav-btn').forEach(function (b) {
+        b.addEventListener('click', function () { setNav(b.getAttribute('data-nav')); });
+      });
+
+      ['f-bookname', 'f-author'].forEach(function (id) {
+        document.getElementById(id).addEventListener('input', function () {
+          var item = getSelectedItem();
+          if (!item) return;
+          item.bookname = document.getElementById('f-bookname').value.trim() || item.filename;
+          item.author = document.getElementById('f-author').value.trim() || '佚名';
+          renderQueue();
+          syncInspector();
+        });
+      });
+
+      ['fmt-epub', 'fmt-azw3', 'fmt-mobi', 'f-no-telemetry', 'f-separate', 'f-align'].forEach(function (id) {
+        document.getElementById(id).addEventListener('change', function () {
+          renderQueue();
+          syncInspector();
+        });
+      });
+
+      ['f-match', 'f-vol-match', 'f-exclude', 'f-unknown'].forEach(function (id) {
+        document.getElementById(id).addEventListener('input', function () {
+          state.queue.forEach(parseItemChapters);
+          renderQueue();
+          syncInspector();
+        });
+      });
+
+      document.getElementById('f-orly-color').addEventListener('input', function (e) {
+        document.getElementById('orly-color-text').textContent = e.target.value.toUpperCase();
+        document.getElementById('mini-cover-bar').style.backgroundColor = e.target.value;
+        syncInspector();
+      });
+      document.getElementById('f-orly-idx').addEventListener('input', function (e) {
+        document.getElementById('orly-idx-text').textContent = e.target.value;
+        syncInspector();
+      });
+      ['f-indent', 'f-lh'].forEach(function (id) {
+        document.getElementById(id).addEventListener('input', function () {
+          document.getElementById('indent-text').textContent = document.getElementById('f-indent').value;
+          document.getElementById('lh-text').textContent = document.getElementById('f-lh').value;
+          syncInspector();
+        });
+      });
+
+      function addFiles(fileList) {
+        Array.from(fileList).forEach(function (file) {
+          if (!file.name.toLowerCase().endsWith('.txt')) return;
+          var reader = new FileReader();
+          reader.onload = function (ev) {
+            var buf = new Uint8Array(ev.target.result);
+            var enc = document.getElementById('f-encoding').value;
+            var text = '';
+            if (enc === 'auto') {
+              try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); }
+              catch (e1) {
+                try { text = new TextDecoder('gb18030').decode(buf); }
+                catch (e2) { text = new TextDecoder('utf-8').decode(buf); }
+              }
+            } else {
+              text = new TextDecoder(enc).decode(buf);
+            }
+            var clean = file.name.replace(/\.txt$/i, '');
+            var bm = clean.match(/《([^》]+)》/);
+            var am = clean.match(/作者[：:]\s*([^\s（(]+)/);
+            var item = {
+              id: state.nextId++,
+              filename: file.name,
+              bookname: bm ? bm[1] : clean,
+              author: am ? am[1] : '未知',
+              rawText: text,
+              chapters: [],
+              status: '待转换'
+            };
+            parseItemChapters(item);
+            state.queue.push(item);
+            state.selectedId = item.id;
+            renderQueue();
+            syncInspector();
+            log('已添加：' + file.name + '（' + item.chapters.length + ' 章）');
+            showToast('已添加 ' + file.name);
+          };
+          reader.readAsArrayBuffer(file);
+        });
+      }
+
+      document.getElementById('file-picker').addEventListener('change', function (e) {
+        if (e.target.files.length) addFiles(e.target.files);
+      });
+
+      var appWin = document.getElementById('app-window');
+      ['dragenter', 'dragover'].forEach(function (ev) {
+        appWin.addEventListener(ev, function (e) { e.preventDefault(); appWin.classList.add('drop-active'); });
+      });
+      ['dragleave', 'drop'].forEach(function (ev) {
+        appWin.addEventListener(ev, function (e) { e.preventDefault(); appWin.classList.remove('drop-active'); });
+      });
+      appWin.addEventListener('drop', function (e) {
+        if (e.dataTransfer && e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
+      });
+
+      document.getElementById('clear-queue-btn').addEventListener('click', function () {
+        state.queue = [];
+        state.selectedId = null;
+        renderQueue();
+      });
+
+      document.getElementById('copy-cmd-btn').addEventListener('click', function () { copyText(buildCliCommand()); });
+      document.getElementById('copy-cmd-inline').addEventListener('click', function () { copyText(buildCliCommand()); });
+
+      document.getElementById('start-convert-btn').addEventListener('click', function () {
+        var item = getSelectedItem();
+        if (!item) { showToast('请先添加文件'); return; }
+        item.status = '转换中';
+        renderQueue();
+        document.getElementById('total-progress').style.width = '60%';
+        document.getElementById('progress-pct').textContent = '60%';
+        document.getElementById('status-text').innerHTML = '<span class="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span>正在转换 ' + escapeHtml(item.bookname) + '...';
+
+        setTimeout(function () {
+          if (typeof JSZip !== 'undefined') {
+            var zip = new JSZip();
+            zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' });
+            zip.folder('META-INF').file('container.xml', '<?xml version="1.0" encoding="UTF-8"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>');
+            var oebps = zip.folder('OEBPS');
+            oebps.file('style.css', 'body{font-family:serif;line-height:' + document.getElementById('f-lh').value + ';}h1{text-align:' + document.getElementById('f-align').value + ';}p{text-indent:' + document.getElementById('f-indent').value + 'em;}');
+            var manifest = ['<item id="css" href="style.css" media-type="text/css"/>', '<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>'];
+            var spine = [], nav = [];
+            item.chapters.forEach(function (ch, idx) {
+              var fn = 'ch_' + (idx + 1) + '.xhtml';
+              oebps.file(fn, '<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>' + escapeHtml(ch.title) + '</title><link rel="stylesheet" href="style.css"/></head><body><h1>' + escapeHtml(ch.title) + '</h1>' + ch.paragraphs.map(function (p) { return '<p>' + escapeHtml(p) + '</p>'; }).join('') + '</body></html>');
+              manifest.push('<item id="c' + (idx + 1) + '" href="' + fn + '" media-type="application/xhtml+xml"/>');
+              spine.push('<itemref idref="c' + (idx + 1) + '"/>');
+              nav.push('<navPoint id="n' + (idx + 1) + '" playOrder="' + (idx + 1) + '"><navLabel><text>' + escapeHtml(ch.title) + '</text></navLabel><content src="' + fn + '"/></navPoint>');
+            });
+            oebps.file('content.opf', '<?xml version="1.0" encoding="utf-8"?><package xmlns="http://www.idpf.org/2007/opf" unique-identifier="BookId" version="2.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>' + escapeHtml(item.bookname) + '</dc:title><dc:creator>' + escapeHtml(item.author) + '</dc:creator><dc:language>zh</dc:language><dc:identifier id="BookId">urn:uuid:kaf-gui</dc:identifier></metadata><manifest>' + manifest.join('') + '</manifest><spine toc="ncx">' + spine.join('') + '</spine></package>');
+            oebps.file('toc.ncx', '<?xml version="1.0" encoding="UTF-8"?><ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1"><head><meta name="dtb:uid" content="urn:uuid:kaf-gui"/></head><docTitle><text>' + escapeHtml(item.bookname) + '</text></docTitle><navMap>' + nav.join('') + '</navMap></ncx>');
+            zip.generateAsync({ type: 'blob', mimeType: 'application/epub+zip' }).then(function (blob) {
+              var url = URL.createObjectURL(blob);
+              var a = document.createElement('a');
+              a.href = url;
+              a.download = item.bookname + '.epub';
+              document.body.appendChild(a);
+              a.click();
+              document.body.removeChild(a);
+              setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+            });
+          }
+          item.status = '已完成';
+          renderQueue();
+          document.getElementById('total-progress').style.width = '100%';
+          document.getElementById('progress-pct').textContent = '100%';
+          document.getElementById('status-text').innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span>转换完成';
+          log('转换成功：' + item.bookname + '.epub 已导出。', 'OK');
+          showToast(item.bookname + '.epub 已生成');
+        }, 300);
+      });
+
+      // OS Window Switcher
+      document.getElementById('os-style-btn').addEventListener('click', function () {
+        state.osStyle = state.osStyle === 'mac' ? 'win11' : 'mac';
+        var isMac = state.osStyle === 'mac';
+        document.getElementById('os-style-label').textContent = isMac ? 'macOS' : 'Windows 11';
+        document.getElementById('mac-controls').classList.toggle('hidden', !isMac);
+        document.getElementById('mac-controls').classList.toggle('flex', isMac);
+        document.getElementById('mac-spacer').classList.toggle('hidden', !isMac);
+        document.getElementById('win-controls').classList.toggle('hidden', isMac);
+        document.getElementById('win-controls').classList.toggle('flex', !isMac);
+      });
+
+      document.getElementById('bg-style-btn').addEventListener('click', function () {
+        state.lightBg = !state.lightBg;
+        document.body.classList.toggle('light', state.lightBg);
+        document.getElementById('bg-style-label').textContent = state.lightBg ? '浅色' : '深色';
+      });
+
+      ['mac-close', 'mac-min', 'mac-max', 'win-close', 'win-min', 'win-max'].forEach(function (id) {
+        document.getElementById(id).addEventListener('click', function () {
+          showToast('窗口控件演示');
+        });
+      });
+
+      state.queue.forEach(parseItemChapters);
+      setNav('queue');
+      renderQueue();
+      syncInspector();
+
+      if (window.lucide && window.lucide.createIcons) {
+        window.lucide.createIcons();
+      }
+    })();
+  </script>
+</body>
+</html>
