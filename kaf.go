@@ -70,7 +70,7 @@ func NewBookFlags(book *Book) *flag.FlagSet {
 	fs := flag.NewFlagSet("kaf-cli", flag.ContinueOnError)
 	fs.StringVar(&book.Filename, "filename", "", "txt 文件名")
 	fs.StringVar(&book.Encoding, "encoding", "", "txt 编码: 留空自动探测。可填 utf-8、gb18030、gbk、big5 等常见编码名")
-	fs.StringVar(&book.Bookname, "bookname", "", "书名: 默认为txt文件名")
+	fs.StringVar(&book.Bookname, "bookname", "", "书名: 默认自动识别(正文开头优先,识别不到用文件名)")
 	fs.StringVar(&book.Author, "author", "YSTYLE", "作者")
 	fs.StringVar(&book.Match, "match", "", "匹配标题的正则表达式, 不写可以自动识别, 如果没生成章节就参考教程。例: -match 第.{1,8}章 表示第和章字之间可以有1-8个任意文字")
 	fs.StringVar(&book.VolumeMatch, "volume-match", model.VolumeMatch, "卷匹配规则,设置为false可以禁用卷识别")
@@ -98,7 +98,18 @@ func NewBookFlags(book *Book) *flag.FlagSet {
 	return fs
 }
 
-// Check 校验配置、从文件名提取书名作者、处理封面并编译正则。
+// BookMeta 是书名/作者自动识别的结果:字段为空表示那一项没识别出来。
+// TitleSource/AuthorSource 逐字段标明来源("正文"、"文件名",空串=该字段未识别到);
+// 没有整体来源字段,避免「只认到作者」时被误读为书名也来自正文。
+type BookMeta = core.BookMeta
+
+// DetectBookMeta 从 txt 正文开头识别书名和作者,识别不出的字段再回退文件名补齐。
+// 只读文件开头约 64KB,不修改 book 的任何字段;GUI 的「从内容重新识别」用的就是它。
+func DetectBookMeta(book *Book) BookMeta {
+	return core.DetectBookMeta(book)
+}
+
+// Check 校验配置、识别书名作者(正文优先、文件名回退)、处理封面并编译正则。
 // 在线封面是一次网络请求,受 ctx 控制。
 func Check(ctx context.Context, book *Book, version string) error {
 	return core.Check(ctx, book, version)

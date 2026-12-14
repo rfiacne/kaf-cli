@@ -23,8 +23,8 @@ var bookInfoReg = regexp.MustCompile(`《(.*)》.*作者[：:](.*).txt`)
 // defaultAuthor 是默认作者名,同时用于判断"用户其实还没填作者"。
 const defaultAuthor = "YSTYLE"
 
-// Check 校验输入、从文件名提取书名和作者、补齐默认值、处理封面并编译正则。
-// 生成在线封面是一个网络请求,受 ctx 控制。
+// Check 校验输入、识别书名和作者(正文开头优先、文件名回退,见 detect.go)、
+// 补齐默认值、处理封面并编译正则。生成在线封面是一个网络请求,受 ctx 控制。
 func Check(ctx context.Context, book *model.Book, version string) error {
 	if book == nil {
 		return errors.New("book 不能为 nil")
@@ -33,6 +33,7 @@ func Check(ctx context.Context, book *model.Book, version string) error {
 	if err := validateInput(book); err != nil {
 		return err
 	}
+	parseBookInfoFromContent(book)
 	parseBookInfoFromFilename(book)
 	setDefaultValues(book)
 	if err := validateOutputDir(book); err != nil {
@@ -51,15 +52,16 @@ func validateInput(book *model.Book) error {
 	return validateEncoding(book)
 }
 
-// parseBookInfoFromFilename 从文件名推断书名和作者,已显式指定的值不覆盖。
+// parseBookInfoFromFilename 从文件名推断书名和作者,已显式指定的值不覆盖;
+// 先跑的 parseBookInfoFromContent 已填过的值同样不覆盖(正文识别优于文件名)。
+// 书名彻底识别不出时保底为「文件名去扩展名」。
 func parseBookInfoFromFilename(book *model.Book) {
-	if group := bookInfoReg.FindStringSubmatch(book.Filename); len(group) >= 3 {
-		if book.Bookname == "" {
-			book.Bookname = group[1]
-		}
-		if book.Author == "" || book.Author == defaultAuthor {
-			book.Author = group[2]
-		}
+	title, author := extractMetaFromFilename(book.Filename, maxTitleLen(book))
+	if title != "" && book.Bookname == "" {
+		book.Bookname = title
+	}
+	if author != "" && (book.Author == "" || book.Author == defaultAuthor) {
+		book.Author = author
 	}
 	if book.Bookname == "" {
 		base := filepath.Base(book.Filename)

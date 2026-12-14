@@ -99,7 +99,7 @@ Usage of kaf-cli:
   -author string
     	作者 (default "YSTYLE")
   -bookname string
-    	书名: 默认为txt文件名
+    	书名: 默认自动识别(正文开头优先,识别不到用文件名)
   -bottom string
     	段落间距(单位可以为em、px) (default "1em")
   -cover string
