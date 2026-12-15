@@ -4,6 +4,10 @@ on:
   release:
     types: [published]
 
+# 上传 release 资产需要写权限;仓库默认 GITHUB_TOKEN 是只读的。
+permissions:
+  contents: write
+
 jobs:
 
   build:
