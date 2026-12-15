@@ -43,7 +43,7 @@ func wrapTitle(titleTag, title, content string) string {
 // Build 生成 azw3 文件。章节数超过 chunks 大小时会拆成多个文件。
 // 进度信息写到 book.Printer,ctx 取消时写完当前分卷就退出。
 func (convert Azw3Converter) Build(ctx context.Context, book model.Book) error {
-	p := book.Printer
+	p := book.Progress()
 	p.Println("使用第三方库生成azw3, 不保证所有样式都能正常显示")
 	p.Println("正在生成azw3...")
 	start := time.Now()
@@ -53,7 +53,7 @@ func (convert Azw3Converter) Build(ctx context.Context, book model.Book) error {
 		return fmt.Errorf("语言标签无效(%s): %w", book.Lang, err)
 	}
 
-	options := book.StyleOptions()
+	options := styleOptions(book)
 	// 先套用样式模板再拼接用户自定义 CSS,避免用户 CSS 里的 % 被当成格式动词。
 	css, err := options.Finalize(options.Azw3CSS())
 	if err != nil {

@@ -22,7 +22,7 @@ func NewMobiConverter() *MobiConverter { return &MobiConverter{} }
 // 已知限制:github.com/766b/mobi 的 Write 方法不返回错误,
 // 写盘失败无法在这里感知,因此首选路径始终是 kindlegen。
 func (convert MobiConverter) Build(ctx context.Context, book model.Book) error {
-	p := book.Printer
+	p := book.Progress()
 	p.Println("使用第三方库生成mobi, 不保证所有样式都能正常显示")
 	p.Println("正在生成mobi...")
 	start := time.Now()

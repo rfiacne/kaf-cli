@@ -432,7 +432,7 @@ func TestDispatcherPrefersKindlegenForMobi(t *testing.T) {
 		buildAzw3:     log.fn("azw3", nil),
 		buildMobi:     log.fn("mobi", nil),
 		lookKindlegen: func() string { return "/somewhere/kindlegen" },
-		convertMobi: func(_ context.Context, epubPath, lang string, _ *progress.Printer) error {
+		convertMobi: func(_ context.Context, epubPath, lang string, _ model.Printer) error {
 			gotEpub, gotLang = epubPath, lang
 			log.record("kindlegen")
 			return nil
@@ -458,7 +458,7 @@ func TestDispatcherReportsKindlegenFailure(t *testing.T) {
 		Book:          book,
 		buildEpub:     log.fn("epub", nil),
 		lookKindlegen: func() string { return "/somewhere/kindlegen" },
-		convertMobi: func(context.Context, string, string, *progress.Printer) error {
+		convertMobi: func(context.Context, string, string, model.Printer) error {
 			return errors.New("kindlegen 退出码 1")
 		},
 	}
@@ -516,7 +516,7 @@ func TestDispatcherBuildsOnlyRequestedFormats(t *testing.T) {
 				buildAzw3:     log.fn("azw3", nil),
 				buildMobi:     log.fn("mobi", nil),
 				lookKindlegen: func() string { return tt.kindlegen },
-				convertMobi: func(context.Context, string, string, *progress.Printer) error {
+				convertMobi: func(context.Context, string, string, model.Printer) error {
 					log.record("kindlegen")
 					return nil
 				},

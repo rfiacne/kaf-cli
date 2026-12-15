@@ -57,6 +57,12 @@ gui-test:
 gui-lint:
   cd gui && go vet ./... && golangci-lint run ./...
 
+# 依赖边界检查(规则见 docs/ARCHITECTURE.md,实现细节见 tools/archcheck/main.go
+# 头部注释): gui 只能直接 import 根包,不得碰 internal;根模块包集合必须可列举。
+# 没并进 gate:gate 面向根模块日常开发,arch-check 碰 gui/ 子模块,跑得慢一截。
+arch-check:
+  go run ./tools/archcheck
+
 # Everything CI runs, in order. Nothing is rewritten except the last step:
 # build writes binaries into dist/, which .gitignore keeps out of the repo.
 gate: fmt-check vet lint test vuln tidy-check build

@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/ystyle/kaf-cli/internal/model"
-	"github.com/ystyle/kaf-cli/internal/progress"
 	"github.com/ystyle/kaf-cli/internal/utils"
 )
 
@@ -25,7 +24,7 @@ type Dispatcher struct {
 	buildEpub   func(context.Context, model.Book) error
 	buildAzw3   func(context.Context, model.Book) error
 	buildMobi   func(context.Context, model.Book) error
-	convertMobi func(ctx context.Context, epubPath, lang string, p *progress.Printer) error
+	convertMobi func(ctx context.Context, epubPath, lang string, p model.Printer) error
 	// lookKindlegen 注入后可以在"有 kindlegen"和"没有"两条路径之间切换。
 	lookKindlegen func() string
 }
@@ -40,7 +39,7 @@ func (d *Dispatcher) Convert(ctx context.Context) error {
 		return errors.New("book 不能为 nil")
 	}
 	book := d.Book
-	p := book.Printer
+	p := book.Progress()
 
 	buildEpub, buildAzw3, buildMobi := d.buildEpub, d.buildAzw3, d.buildMobi
 	if buildEpub == nil {

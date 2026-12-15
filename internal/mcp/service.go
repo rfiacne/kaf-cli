@@ -12,12 +12,12 @@ import (
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 
+	"github.com/ystyle/kaf-cli/internal/analytics"
 	"github.com/ystyle/kaf-cli/internal/converter"
 	"github.com/ystyle/kaf-cli/internal/core"
 	"github.com/ystyle/kaf-cli/internal/model"
 	"github.com/ystyle/kaf-cli/internal/progress"
 	"github.com/ystyle/kaf-cli/internal/utils"
-	"github.com/ystyle/kaf-cli/pkg/analytics"
 )
 
 var (

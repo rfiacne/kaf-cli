@@ -10,10 +10,6 @@ import (
 	"strings"
 
 	"golang.org/x/text/encoding"
-
-	"github.com/ystyle/kaf-cli/internal/progress"
-	"github.com/ystyle/kaf-cli/internal/style"
-	"github.com/ystyle/kaf-cli/internal/utils"
 )
 
 // ErrNotTxtFile 表示输入文件不是 .txt。调用方应使用 errors.Is 判断,
@@ -80,7 +76,11 @@ type Book struct {
 	CustomCSSFile         string    // 用户自定义 CSS 文件路径,优先于 CustomCSS
 	// Printer 是进度输出目标。库代码不直接写 stdout,由调用方注入:
 	// 命令行使用 os.Stdout,mcp 与 cgo 调用方使用丢弃。nil 表示静默。
-	Printer *progress.Printer
+	//
+	// 字段类型是 Printer 接口而不是 *progress.Printer,这样 model 不必依赖
+	// progress 包:*progress.Printer 隐式满足接口,调用方照旧直接赋值。
+	// 包内与转换代码统一通过 Progress() 取用,不必自己判 nil。
+	Printer Printer
 	// Decoder 是解析非 UTF-8 文本时使用的解码器,仅解析阶段内部使用。
 	Decoder *encoding.Decoder
 	// Reg 是章节标题的正则,由 Check 编译。
@@ -99,22 +99,35 @@ type Book struct {
 	Version  string
 }
 
-// StyleOptions 返回这本书的样式参数,供各格式转换器组装 CSS。
-func (book *Book) StyleOptions() style.Options {
-	return style.Options{
-		Align:         book.Align,
-		Bottom:        book.Bottom,
-		Indent:        book.Indent,
-		TitleSize:     book.TitleSize,
-		LineHeight:    book.LineHeight,
-		CustomCSS:     book.CustomCSS,
-		CustomCSSFile: book.CustomCSSFile,
+// Printer 是进度输出的输出面。方法集与 internal/progress.Printer 一致,
+// *progress.Printer 隐式满足;model 处于依赖底层,不反向依赖 progress 包,
+// 只声明自己需要什么。改动 progress.Printer 的方法签名会在这里编译报错,
+// 属于预期内的提醒。
+type Printer interface {
+	Printf(format string, args ...any)
+	Println(args ...any)
+	Raw() io.Writer
+}
+
+// nopPrinter 静默丢弃全部进度输出,行为等同 nil *progress.Printer。
+type nopPrinter struct{}
+
+func (nopPrinter) Printf(string, ...any) {}
+func (nopPrinter) Println(...any)        {}
+func (nopPrinter) Raw() io.Writer        { return io.Discard }
+
+// Progress 返回进度输出目标;Printer 未设置时返回静默实现,
+// 调用方拿到的一定不是 nil,不需要自己判空。
+func (book *Book) Progress() Printer {
+	if book.Printer == nil {
+		return nopPrinter{}
 	}
+	return book.Printer
 }
 
 // Print 向调用方注入的输出目标写进度信息;未设置 Printer 时静默。
 func (book *Book) Print(args ...any) {
-	book.Printer.Println(args...)
+	book.Progress().Println(args...)
 }
 
 // WriteInfo 把当前转换配置写入 w。
@@ -162,22 +175,22 @@ func SectionCount(sections []Section) int {
 
 // SetDefault 为未设置的字段填入默认值。
 func SetDefault(book *Book) {
-	book.Match = utils.DefaultString(book.Match, DefaultMatchTips)
-	book.VolumeMatch = utils.DefaultString(book.VolumeMatch, VolumeMatch)
-	book.Author = utils.DefaultString(book.Author, "YSTYLE")
-	book.UnknownTitle = utils.DefaultString(book.UnknownTitle, "章节正文")
-	book.Max = utils.DefaultInt(book.Max, 35)
-	book.Indent = utils.DefaultInt(book.Indent, 2)
-	book.Align = utils.DefaultString(book.Align, utils.GetEnv("KAF_CLI_ALIGN", "center"))
-	book.Cover = utils.DefaultString(book.Cover, DefaultCoverFile)
+	book.Match = defaultString(book.Match, DefaultMatchTips)
+	book.VolumeMatch = defaultString(book.VolumeMatch, VolumeMatch)
+	book.Author = defaultString(book.Author, "YSTYLE")
+	book.UnknownTitle = defaultString(book.UnknownTitle, "章节正文")
+	book.Max = defaultInt(book.Max, 35)
+	book.Indent = defaultInt(book.Indent, 2)
+	book.Align = defaultString(book.Align, getEnv("KAF_CLI_ALIGN", "center"))
+	book.Cover = defaultString(book.Cover, DefaultCoverFile)
 	// none 是"不用封面"的写法,在这里归一化成空:
 	// 否则直接 SetDefault + Build 的调用方会把 "none" 当成图片文件名去读。
 	if strings.EqualFold(book.Cover, "none") {
 		book.Cover = ""
 	}
-	book.Bottom = utils.DefaultString(book.Bottom, "1em")
-	book.Lang = utils.DefaultString(book.Lang, utils.GetEnv("KAF_CLI_LANG", "zh"))
-	book.Format = utils.DefaultString(book.Format, utils.GetEnv("KAF_CLI_FORMAT", "all"))
-	book.CoverOrlyIdx = utils.DefaultInt(book.CoverOrlyIdx, -1)
-	book.ExclusionPattern = utils.DefaultString(book.ExclusionPattern, DefaultExclusion) // 默认排除规则
+	book.Bottom = defaultString(book.Bottom, "1em")
+	book.Lang = defaultString(book.Lang, getEnv("KAF_CLI_LANG", "zh"))
+	book.Format = defaultString(book.Format, getEnv("KAF_CLI_FORMAT", "all"))
+	book.CoverOrlyIdx = defaultInt(book.CoverOrlyIdx, -1)
+	book.ExclusionPattern = defaultString(book.ExclusionPattern, DefaultExclusion) // 默认排除规则
 }

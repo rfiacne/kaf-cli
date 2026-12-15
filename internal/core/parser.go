@@ -309,7 +309,7 @@ func Parse(ctx context.Context, book *model.Book) (err error) {
 	if book == nil {
 		return errors.New("book 不能为 nil")
 	}
-	p := book.Printer
+	p := book.Progress()
 
 	p.Println("正在读取txt文件...")
 	start := time.Now()

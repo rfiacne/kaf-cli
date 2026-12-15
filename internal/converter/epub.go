@@ -109,7 +109,7 @@ func parseChapterTitle(title string) (number, text string) {
 
 // Build 生成 epub 文件。进度信息写到 book.Printer,ctx 取消时写完当前章节就退出。
 func (convert EpubConverter) Build(ctx context.Context, book model.Book) error {
-	p := book.Printer
+	p := book.Progress()
 	p.Println("正在生成epub")
 	start := time.Now()
 
@@ -131,7 +131,7 @@ func (convert EpubConverter) Build(ctx context.Context, book model.Book) error {
 	e.SetLang(book.Lang)
 	e.SetAuthor(book.Author)
 
-	options := book.StyleOptions()
+	options := styleOptions(book)
 	// 嵌入字体:成功嵌入后正文使用 embedfont 字体族。
 	fontFile, err := embedFont(e, book)
 	if err != nil {

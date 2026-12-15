@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ystyle/kaf-cli/internal/progress"
+	"github.com/ystyle/kaf-cli/internal/model"
 	"github.com/ystyle/kaf-cli/internal/utils"
 )
 
@@ -18,7 +18,7 @@ const kindlegenFatalExitCode = 2
 
 // ConvertToMobi 调用 kindlegen 把已生成的 epub 转成 mobi。
 // kindlegen 可以跑上几分钟,ctx 取消时会直接杀掉子进程。
-func ConvertToMobi(ctx context.Context, epubPath, lang string, p *progress.Printer) error {
+func ConvertToMobi(ctx context.Context, epubPath, lang string, p model.Printer) error {
 	command := utils.LookKindlegen()
 	if command == "" {
 		return fmt.Errorf("未找到 kindlegen,无法生成 mobi 格式")

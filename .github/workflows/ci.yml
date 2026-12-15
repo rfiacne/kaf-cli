@@ -99,6 +99,14 @@ jobs:
         shell: bash
         run: gcc --version | head -1
 
+      # 依赖边界检查(规则见 docs/ARCHITECTURE.md): gui 只能直接 import 根包,
+      # 不得 import internal;根模块包集合必须可列举。跑的是 tools/archcheck,
+      # 本机和 just arch-check 同一份实现。放在本 job 是因为检查 gui 部分
+      # 需要按 gui/go.mod 选的 Go 版本,另两个 job 的 Go 版本都低于它。
+      - name: arch-check
+        shell: bash
+        run: go run ./tools/archcheck
+
       - name: gofmt
         shell: bash
         working-directory: gui

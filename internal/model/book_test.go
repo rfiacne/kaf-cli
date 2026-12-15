@@ -118,24 +118,6 @@ func TestSetDefaultNormalizesCoverNone(t *testing.T) {
 	}
 }
 
-func TestStyleOptions(t *testing.T) {
-	book := Book{
-		Align:         "left",
-		Bottom:        "2em",
-		Indent:        4,
-		TitleSize:     "2.2",
-		LineHeight:    "1.6rem",
-		CustomCSS:     ".a{}",
-		CustomCSSFile: "/tmp/a.css",
-	}
-	o := book.StyleOptions()
-	if o.Align != "left" || o.Bottom != "2em" || o.Indent != 4 ||
-		o.TitleSize != "2.2" || o.LineHeight != "1.6rem" ||
-		o.CustomCSS != ".a{}" || o.CustomCSSFile != "/tmp/a.css" {
-		t.Errorf("StyleOptions 漏传字段: %+v", o)
-	}
-}
-
 func TestPrintWithoutPrinterIsSilent(t *testing.T) {
 	book := Book{}
 	defer func() {

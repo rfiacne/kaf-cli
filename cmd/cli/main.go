@@ -15,11 +15,11 @@ import (
 	"time"
 
 	kafcli "github.com/ystyle/kaf-cli"
+	"github.com/ystyle/kaf-cli/internal/analytics"
 	"github.com/ystyle/kaf-cli/internal/converter"
 	"github.com/ystyle/kaf-cli/internal/core"
 	"github.com/ystyle/kaf-cli/internal/model"
 	"github.com/ystyle/kaf-cli/internal/progress"
-	"github.com/ystyle/kaf-cli/pkg/analytics"
 )
 
 // secret 和 measurement 用于埋点上报,发布构建时用 ldflags 注入。
