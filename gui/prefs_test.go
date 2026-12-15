@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo"
+	"github.com/ystyle/kaf-cli/gui/internal/settings"
 )
 
 // memStore 是 prefStore 的内存实现,只给单测用:跑测试不该往 %AppData% 里写东西。
@@ -22,11 +23,11 @@ type memStore struct {
 var errWrongPrefsType = errors.New("memStore 只收 prefs")
 
 func (m *memStore) Get(key string, v any) bool {
-	saved, ok := m.values[key].(prefs)
+	saved, ok := m.values[key].(settings.Prefs)
 	if !ok {
 		return false
 	}
-	out, ok := v.(*prefs)
+	out, ok := v.(*settings.Prefs)
 	if !ok {
 		return false
 	}
@@ -38,7 +39,7 @@ func (m *memStore) Set(key string, v any) error {
 	if m.err != nil {
 		return m.err
 	}
-	saved, ok := v.(prefs)
+	saved, ok := v.(settings.Prefs)
 	if !ok {
 		return errWrongPrefsType
 	}
@@ -55,26 +56,22 @@ func TestNewItemInheritsDefaultSettings(t *testing.T) {
 	a := newApp()
 	a.store = &memStore{}
 	a.addPaths(context.Background(), []string{writeTXT(t, "第一本.txt")})
-
 	it := a.selected()
 	if it == nil {
 		t.Fatal("第一本没被选中")
 	}
 	// 改这本自己的排版:不该影响下一本。
-	it.align.Set("left")
+	it.align.Set("right")
 	it.azw3.Set(true)
-
 	// 改「默认设置」页那份模板:这才是新书要继承的东西。
 	a.defaults.align.Set("right")
-	a.defaults.lang.Set(langEnglish)
+	a.defaults.lang.Set(settings.LangEnglish)
 	a.defaults.lineHeight.Set("1.8")
 	a.defaults.mobi.Set(true)
-
 	a.addPaths(context.Background(), []string{writeTXT(t, "第二本.txt")})
 	got := itemNamed(t, a, "第二本.txt")
-
-	if got.align.Get() != "right" || got.lang.Get() != langEnglish {
-		t.Errorf("对齐 %q / 语种 %q,想要 right / %q", got.align.Get(), got.lang.Get(), langEnglish)
+	if got.align.Get() != "right" || got.lang.Get() != settings.LangEnglish {
+		t.Errorf("对齐 %q / 语种 %q,想要 right / %q", got.align.Get(), got.lang.Get(), settings.LangEnglish)
 	}
 	if got.lineHeight.Get() != "1.8" || !got.mobi.Get() {
 		t.Errorf("行高 %q / mobi %v,想要 1.8 / true", got.lineHeight.Get(), got.mobi.Get())
@@ -94,24 +91,21 @@ func TestNewItemInheritsDefaultSettings(t *testing.T) {
 // app 表示「重开」,读盘的那一步交给 plugins/preferences 自己。
 func TestPrefsSurviveRestart(t *testing.T) {
 	store := &memStore{}
-
 	first := newApp()
 	first.store = store
 	first.addPaths(context.Background(), []string{writeTXT(t, "一本.txt")})
 	first.defaults.align.Set("justify")
-	first.defaults.encoding.Set(encGBK)
+	first.defaults.encoding.Set(settings.EncGBK)
 	first.defaults.mobi.Set(true)
 	first.defaults.bottom.Set("2em")
 	first.rememberPrefs() // 相当于关窗时那一下
-
 	second := newApp()
 	second.store = store
 	second.addPaths(context.Background(), []string{writeTXT(t, "二本.txt")})
 	got := itemNamed(t, second, "二本.txt")
-
-	if got.align.Get() != "justify" || got.encoding.Get() != encGBK {
+	if got.align.Get() != "justify" || got.encoding.Get() != settings.EncGBK {
 		t.Errorf("重开后 对齐 %q / 编码 %q,想要 justify / %q",
-			got.align.Get(), got.encoding.Get(), encGBK)
+			got.align.Get(), got.encoding.Get(), settings.EncGBK)
 	}
 	if !got.mobi.Get() || got.bottom.Get() != "2em" {
 		t.Errorf("重开后 mobi %v / 段后 %q,想要 true / 2em", got.mobi.Get(), got.bottom.Get())
@@ -125,10 +119,9 @@ func TestNewItemKeepsDefaultsWhenNothingRemembered(t *testing.T) {
 	a.store = &memStore{}
 	path := writeTXT(t, "一本.txt")
 	a.addPaths(context.Background(), []string{path})
-
 	it := itemNamed(t, a, "一本.txt")
-	if it.align.Get() != "center" || it.cover.Get() != coverAuto {
-		t.Errorf("对齐 %q / 封面 %q,想要 center / %q", it.align.Get(), it.cover.Get(), coverAuto)
+	if it.align.Get() != "center" || it.cover.Get() != settings.CoverAuto {
+		t.Errorf("对齐 %q / 封面 %q,想要 center / %q", it.align.Get(), it.cover.Get(), settings.CoverAuto)
 	}
 	if it.out.Get() != filepath.Dir(path) {
 		t.Errorf("输出目录 %q,想要 txt 所在目录 %q", it.out.Get(), filepath.Dir(path))
@@ -142,13 +135,12 @@ func TestNewItemKeepsDefaultsWhenNothingRemembered(t *testing.T) {
 func TestRememberedEmptyFieldsKeepDefaults(t *testing.T) {
 	a := newApp()
 	a.store = &memStore{values: map[string]any{
-		prefsKey: prefs{Lang: langEnglish},
+		settings.PrefsKey: settings.Prefs{Lang: settings.LangEnglish},
 	}}
 	a.addPaths(context.Background(), []string{writeTXT(t, "一本.txt")})
-
 	it := itemNamed(t, a, "一本.txt")
-	if it.lang.Get() != langEnglish {
-		t.Errorf("语种 %q,想要 %q", it.lang.Get(), langEnglish)
+	if it.lang.Get() != settings.LangEnglish {
+		t.Errorf("语种 %q,想要 %q", it.lang.Get(), settings.LangEnglish)
 	}
 	if it.align.Get() != "center" || it.match.Get() == "" {
 		t.Errorf("对齐 %q / 章节正则 %q,空设置不该把默认值抹平", it.align.Get(), it.match.Get())
@@ -158,17 +150,15 @@ func TestRememberedEmptyFieldsKeepDefaults(t *testing.T) {
 // 没选中任何书时，「默认设置」页那份模板照样要存得下去——这正是 D 方案
 // 要的：默认值有自己的家，不再依赖「当前选中哪本书」。
 func TestRememberPrefsWritesDefaultsWithoutSelection(t *testing.T) {
-	store := &memStore{values: map[string]any{prefsKey: prefs{Align: "justify"}}}
+	store := &memStore{values: map[string]any{settings.PrefsKey: settings.Prefs{Align: "justify"}}}
 	a := newApp()
 	a.store = store
 	a.ensureDefaults()
-
 	// 没有入队任何书，直接在默认页上改一项。
 	a.defaults.indent.Set("4")
 	a.rememberPrefs()
-
-	var p prefs
-	if !store.Get(prefsKey, &p) {
+	var p settings.Prefs
+	if !store.Get(settings.PrefsKey, &p) {
 		t.Fatal("没写进 store")
 	}
 	if p.Align != "justify" || p.Indent != "4" {
@@ -181,9 +171,7 @@ func TestRememberPrefsReportsWriteFailure(t *testing.T) {
 	a := newApp()
 	a.store = &memStore{err: errors.New("磁盘满了")}
 	a.addPaths(context.Background(), []string{writeTXT(t, "一本.txt")})
-
 	a.rememberPrefs()
-
 	if !strings.Contains(a.console.Value(), "没能记住设置") {
 		t.Errorf("日志里没有写失败这件事,当前日志 %q", a.console.Value())
 	}
@@ -198,18 +186,16 @@ func TestPluginStoreRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	mygo.App.SetPath(mygo.PathUserData, dir)
 	t.Cleanup(func() { mygo.App.SetPath(mygo.PathUserData, "") })
-
-	want := prefs{OutDir: `D:\书`, Lang: langZh, Align: "justify", Mobi: true, LineHeight: "1.8"}
+	want := settings.Prefs{OutDir: `D:\书`, Lang: settings.LangZh, Align: "justify", Mobi: true, LineHeight: "1.8"}
 	store := pluginStore{}
-	if err := store.Set(prefsKey, want); err != nil {
+	if err := store.Set(settings.PrefsKey, want); err != nil {
 		t.Fatalf("存设置失败: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "preferences.json")); err != nil {
 		t.Errorf("偏好文件没落在 %s: %v", dir, err)
 	}
-
-	var got prefs
-	if !store.Get(prefsKey, &got) {
+	var got settings.Prefs
+	if !store.Get(settings.PrefsKey, &got) {
 		t.Fatal("读不到刚才存的设置")
 	}
 	if got != want {

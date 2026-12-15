@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/ystyle/kaf-cli/gui/internal/settings"
 )
 
 // designForm 是「排版」那三张卡(封面图 / 段落排版 / 自定义样式表)，
@@ -14,7 +15,7 @@ import (
 func (a *app) designForm(it *queueItem) {
 	formCard("封面图", func() {
 		ui.Text("封面模式 -cover").Style(labelStyle)
-		ui.Select(it.cover, covers)
+		ui.Select(it.cover, settings.Covers)
 		ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
 			ui.Button("选本地图片").OnClick(func() { a.pickCover(it) })
 			ui.Button("改用默认").OnClick(func() { it.coverFile.Set("") })
@@ -28,14 +29,14 @@ func (a *app) designForm(it *queueItem) {
 		ui.Text("orly 主题色 -cover-orly-color(1-16 或 #hex,留空随机)").Style(labelStyle)
 		ui.TextInput(it.orlyColor)
 		ui.Text("orly 图案 -cover-orly-idx").Style(labelStyle)
-		ui.Select(it.orlyIdx, orlyIdxs())
+		ui.Select(it.orlyIdx, settings.OrlyIdxs())
 	})
 
 	formCard("段落排版", func() {
 		ui.Text("标题对齐 -align").Style(labelStyle)
-		ui.Select(it.align, aligns)
+		ui.Select(it.align, settings.Aligns)
 		ui.Text("段落缩进字数 -indent").Style(labelStyle)
-		ui.Select(it.indent, indents())
+		ui.Select(it.indent, settings.Indents())
 		ui.Text("段落间距 -bottom(可写 em、px)").Style(labelStyle)
 		ui.TextInput(it.bottom)
 		ui.Text("行高 -line-height(留空用 1.5rem)").Style(labelStyle)
@@ -79,9 +80,9 @@ func (a *app) coverLine(it *queueItem) string {
 		return "封面:本地图片"
 	}
 	switch it.cover.Get() {
-	case coverOrly:
+	case settings.CoverOrly:
 		return "封面:转换时联网生成 orly 色卡"
-	case coverNone:
+	case settings.CoverNone:
 		return "封面:不使用"
 	default:
 		return "封面:同目录 cover.png"

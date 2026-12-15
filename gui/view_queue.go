@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/ystyle/kaf-cli/gui/internal/settings"
 )
 
 // 面板样式:右侧元数据框、拖放区与队列卡片行共用。
@@ -211,9 +212,9 @@ func (a *app) viewQueueDetail() {
 				})
 
 				ui.Text("语种").Style(labelStyle)
-				ui.Select(it.lang, langs)
+				ui.Select(it.lang, settings.Langs)
 				ui.Text("文本编码").Style(labelStyle)
-				ui.Select(it.encoding, encodings)
+				ui.Select(it.encoding, settings.Encodings)
 
 				ui.Text("输出格式").Style(labelStyle)
 				ui.Row().Style(s.Gap(shell.gap3)).Children(func() {

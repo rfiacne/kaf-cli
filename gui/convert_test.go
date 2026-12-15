@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/ystyle/kaf-cli/gui/internal/settings"
 )
 
 // bookOf 把界面上的下拉与勾选换成命令行认的值:「自动」是空串,语种用
@@ -20,13 +21,13 @@ func TestBookOfMapsLabelsToFlagValues(t *testing.T) {
 
 	it := a.selected()
 	it.bookname.Set("第一本")
-	it.lang.Set(langZhTW)
-	it.encoding.Set(encGB180)
+	it.lang.Set(settings.LangZhTW)
+	it.encoding.Set(settings.EncGB180)
 	it.epub.Set(false)
 	it.azw3.Set(true)
 	it.mobi.Set(true)
 
-	book, ok := it.bookOf()
+	book, ok := it.values().BookOf(it.path)
 	if !ok {
 		t.Fatal("bookOf 说这本不能转")
 	}
@@ -50,7 +51,8 @@ func TestBookOfFallsBackToFileName(t *testing.T) {
 	path := writeTXT(t, "人间词话.txt")
 	a.addPaths(context.Background(), []string{path})
 
-	book, ok := a.selected().bookOf()
+	sel := a.selected()
+	book, ok := sel.values().BookOf(sel.path)
 	if !ok {
 		t.Fatal("bookOf 说这本不能转")
 	}
@@ -71,7 +73,8 @@ func TestBookOfSkipsMissingFile(t *testing.T) {
 		t.Fatalf("删文件: %v", err)
 	}
 
-	if _, ok := a.selected().bookOf(); ok {
+	sel := a.selected()
+	if _, ok := sel.values().BookOf(sel.path); ok {
 		t.Error("文件已经没了,bookOf 还说能转")
 	}
 }

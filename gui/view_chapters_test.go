@@ -18,7 +18,7 @@ func TestChaptersFormFeedsBook(t *testing.T) {
 	a.addPaths(context.Background(), []string{path})
 
 	it := a.selected()
-	base, ok := it.bookOf()
+	base, ok := it.values().BookOf(it.path)
 	if !ok {
 		t.Fatal("bookOf 说这本不能转")
 	}
@@ -32,7 +32,7 @@ func TestChaptersFormFeedsBook(t *testing.T) {
 	it.separate.Set(true)
 	it.tips.Set(false)
 
-	book, ok := it.bookOf()
+	book, ok := it.values().BookOf(it.path)
 	if !ok {
 		t.Fatal("bookOf 说这本不能转")
 	}

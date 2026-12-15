@@ -20,7 +20,7 @@ func (a *app) startParse(it *queueItem) {
 		return
 	}
 	// 下面几行必须在开后台之前做完:读信号、认这一次的编号。
-	book, ok := it.bookOf()
+	book, ok := it.values().BookOf(it.path)
 	onUI := a.onUI
 	// token 认的是「这一行的这一次解析」。删掉再加回来的是另一本书,它会拿到
 	// 新 token,旧结果回来就对不上,丢掉。

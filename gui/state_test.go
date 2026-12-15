@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/ystyle/kaf-cli/gui/internal/settings"
 )
 
 // writeTXT 在临时目录放一个 txt,返回它的绝对路径。
@@ -49,8 +51,8 @@ func TestAddPathsProbesEachBook(t *testing.T) {
 	if got := it.notice.Get(); got != "" {
 		t.Errorf("提示 %q,想要空", got)
 	}
-	if got := it.encoding.Get(); got != encAuto {
-		t.Errorf("编码 %q,想要 %q", got, encAuto)
+	if got := it.encoding.Get(); got != settings.EncAuto {
+		t.Errorf("编码 %q,想要 %q", got, settings.EncAuto)
 	}
 	if !it.epub.Get() || it.azw3.Get() || it.mobi.Get() {
 		t.Errorf("默认格式 epub=%v azw3=%v mobi=%v,想要只有 epub", it.epub.Get(), it.azw3.Get(), it.mobi.Get())

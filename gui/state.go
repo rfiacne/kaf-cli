@@ -4,12 +4,12 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/ystyle/kaf-cli/gui/internal/settings"
 )
 
 // 队列条目的状态文字。
@@ -187,60 +187,106 @@ func newDefaultItem() *queueItem {
 
 // newQueueItem 是队列条目和「默认设置」容器共用的构造:信号、格式、排版
 // 初值都在这一处。path 为空串就是那份默认值容器(见 newDefaultItem)。
+// 初值本身(含命令行默认值那一遍回填)由 settings.InitialValues 算,
+// 这里只负责把值灌进信号。
 func newQueueItem(path string) queueItem {
+	v := settings.InitialValues(path)
 	it := queueItem{
 		path:     path,
-		bookname: ui.NewSignal(""),
-		author:   ui.NewSignal(""),
-		out:      ui.NewSignal(""),
-		lang:     ui.NewSignal(langZh),
-		encoding: ui.NewSignal(encAuto),
-		epub:     ui.NewSignal(true),
-		azw3:     ui.NewSignal(false),
-		mobi:     ui.NewSignal(false),
+		bookname: ui.NewSignal(v.Bookname),
+		author:   ui.NewSignal(v.Author),
+		out:      ui.NewSignal(v.Out),
+		lang:     ui.NewSignal(v.Lang),
+		encoding: ui.NewSignal(v.Encoding),
+		epub:     ui.NewSignal(v.Epub),
+		azw3:     ui.NewSignal(v.Azw3),
+		mobi:     ui.NewSignal(v.Mobi),
 		status:   ui.NewSignal(statusWait),
 		notice:   ui.NewSignal(""),
 		progress: ui.NewSignal[float64](0),
 
-		match:       ui.NewSignal(""),
-		volMatch:    ui.NewSignal(""),
-		exclude:     ui.NewSignal(""),
-		unknown:     ui.NewSignal(""),
-		separate:    ui.NewSignal(false),
-		tips:        ui.NewSignal(true),
+		match:       ui.NewSignal(v.Match),
+		volMatch:    ui.NewSignal(v.VolMatch),
+		exclude:     ui.NewSignal(v.Exclude),
+		unknown:     ui.NewSignal(v.Unknown),
+		separate:    ui.NewSignal(v.Separate),
+		tips:        ui.NewSignal(v.Tips),
 		parsing:     ui.NewSignal(false),
 		parseResult: ui.NewSignal(""),
 		parseList:   ui.NewSignal(""),
 
-		cover:      ui.NewSignal(coverAuto),
-		coverFile:  ui.NewSignal(""),
-		orlyColor:  ui.NewSignal(""),
-		orlyIdx:    ui.NewSignal(orlyRandom),
-		align:      ui.NewSignal("center"),
-		indent:     ui.NewSignal("2"),
-		bottom:     ui.NewSignal("1em"),
-		lineHeight: ui.NewSignal(""),
-		titleSize:  ui.NewSignal(""),
-		cssFile:    ui.NewSignal(""),
-	}
-	// 章节规则与排版先把默认值灌上来,用户看到的就是实际会用的。
-	// 不从 item 重拼一遍:默认值只在命令行参数与 SetDefault 里定一处。
-	if base, ok := it.defaults(); ok {
-		it.match.Set(base.Match)
-		it.volMatch.Set(base.VolumeMatch)
-		it.exclude.Set(base.ExclusionPattern)
-		it.unknown.Set(base.UnknownTitle)
-		it.separate.Set(base.SeparateChapterNumber)
-		it.tips.Set(base.Tips)
-		it.cover.Set(coverLabel(base.Cover))
-		it.orlyIdx.Set(orlyIdxLabel(base.CoverOrlyIdx))
-		it.align.Set(orDefault(base.Align, "center"))
-		it.indent.Set(strconv.FormatUint(uint64(base.Indent), 10))
-		it.bottom.Set(orDefault(base.Bottom, "1em"))
-		it.lineHeight.Set(base.LineHeight)
-		it.titleSize.Set(base.TitleSize)
+		cover:      ui.NewSignal(v.Cover),
+		coverFile:  ui.NewSignal(v.CoverFile),
+		orlyColor:  ui.NewSignal(v.OrlyColor),
+		orlyIdx:    ui.NewSignal(v.OrlyIdx),
+		align:      ui.NewSignal(v.Align),
+		indent:     ui.NewSignal(v.Indent),
+		bottom:     ui.NewSignal(v.Bottom),
+		lineHeight: ui.NewSignal(v.LineHeight),
+		titleSize:  ui.NewSignal(v.TitleSize),
+		cssFile:    ui.NewSignal(v.CSSFile),
 	}
 	return it
+}
+
+// values 把这一项可编辑的设置读成纯值(只读信号,不做换算)。
+// 拼 Book、抄 prefs、盖记住的设置都交给 settings 包里的纯函数,
+// 所以换算逻辑能在 gui/internal/settings 里单测。
+func (it *queueItem) values() settings.Values {
+	return settings.Values{
+		Bookname:   it.bookname.Get(),
+		Author:     it.author.Get(),
+		Out:        it.out.Get(),
+		Lang:       it.lang.Get(),
+		Encoding:   it.encoding.Get(),
+		Epub:       it.epub.Get(),
+		Azw3:       it.azw3.Get(),
+		Mobi:       it.mobi.Get(),
+		Match:      it.match.Get(),
+		VolMatch:   it.volMatch.Get(),
+		Exclude:    it.exclude.Get(),
+		Unknown:    it.unknown.Get(),
+		Separate:   it.separate.Get(),
+		Tips:       it.tips.Get(),
+		Cover:      it.cover.Get(),
+		CoverFile:  it.coverFile.Get(),
+		OrlyColor:  it.orlyColor.Get(),
+		OrlyIdx:    it.orlyIdx.Get(),
+		Align:      it.align.Get(),
+		Indent:     it.indent.Get(),
+		Bottom:     it.bottom.Get(),
+		LineHeight: it.lineHeight.Get(),
+		TitleSize:  it.titleSize.Get(),
+		CSSFile:    it.cssFile.Get(),
+	}
+}
+
+// applyPrefs 把记住的设置盖到这一项上。换算在 settings.ApplyPrefs 里做
+// (空串跳过、布尔直覆盖,规则见那边注释),这里只把能变的字段写回信号。
+// 没被 prefs 管的字段(书名、作者、本地封面、CSS)不碰。
+func (it *queueItem) applyPrefs(p settings.Prefs) {
+	v := settings.ApplyPrefs(it.values(), p)
+	it.out.Set(v.Out)
+	it.lang.Set(v.Lang)
+	it.encoding.Set(v.Encoding)
+	it.match.Set(v.Match)
+	it.volMatch.Set(v.VolMatch)
+	it.exclude.Set(v.Exclude)
+	it.unknown.Set(v.Unknown)
+	it.cover.Set(v.Cover)
+	it.orlyColor.Set(v.OrlyColor)
+	it.orlyIdx.Set(v.OrlyIdx)
+	it.align.Set(v.Align)
+	it.indent.Set(v.Indent)
+	it.bottom.Set(v.Bottom)
+	it.lineHeight.Set(v.LineHeight)
+	it.titleSize.Set(v.TitleSize)
+
+	it.epub.Set(v.Epub)
+	it.azw3.Set(v.Azw3)
+	it.mobi.Set(v.Mobi)
+	it.separate.Set(v.Separate)
+	it.tips.Set(v.Tips)
 }
 
 // newItem 建一个队列条目并立刻识别书名与作者。识别失败不拦着入队:
@@ -249,7 +295,7 @@ func newQueueItem(path string) queueItem {
 // 记住过的设置在这一步盖上来,所以新书默认沿用上一本的排版与格式。
 func (a *app) newItem(ctx context.Context, path string) queueItem {
 	it := newQueueItem(path)
-	info, err := probeBook(ctx, newBook(path))
+	info, err := probeBook(ctx, settings.NewBook(path))
 	// 核心库给的 out 是个相对文件名(它默认工作目录就是当下目录)。
 	// 图形界面不能这么假设:记住 txt 所在目录的绝对路径,转换时再与书名
 	// 拼在一起(outPath)。校验没过也先给个目录,用户才能在这儿改。
@@ -268,7 +314,7 @@ func (a *app) newItem(ctx context.Context, path string) queueItem {
 	// 与没选中时那张「默认规则」表（核心库默认）不是一回事——两处默认并存
 	// 才逼出「改配置得先选一本书」的别扭。现在只有一份默认，见 a.defaults。
 	a.ensureDefaults()
-	it.applyPrefs(a.defaults.prefsValue())
+	it.applyPrefs(a.defaults.values().Prefs())
 	return it
 }
 
@@ -297,11 +343,11 @@ func (a *app) addPaths(ctx context.Context, paths []string) (added int, summary 
 			continue
 		}
 		considered++
-		if !strings.EqualFold(filepath.Ext(p), ".txt") || !fileExists(p) {
+		if !strings.EqualFold(filepath.Ext(p), ".txt") || !settings.FileExists(p) {
 			skipped++
 			continue
 		}
-		p = absPath(p)
+		p = settings.AbsPath(p)
 		if seen[p] {
 			skipped++
 			continue

@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/ystyle/kaf-cli/gui/internal/settings"
 )
 
 // openFolderLabel 是完成提示里那个按钮的文字,测试也用它定位按钮。
@@ -49,7 +50,7 @@ type finishTarget struct {
 // 就退回输出目录——至少「打开所在文件夹」还是对的。
 func productAt(out string) finishTarget {
 	for _, ext := range []string{".epub", ".azw3", ".mobi"} {
-		if p := out + ext; fileExists(p) {
+		if p := out + ext; settings.FileExists(p) {
 			return finishTarget{reveal: p, dir: filepath.Dir(p)}
 		}
 	}
