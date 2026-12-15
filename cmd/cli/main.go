@@ -16,10 +16,6 @@ import (
 
 	kafcli "github.com/ystyle/kaf-cli"
 	"github.com/ystyle/kaf-cli/internal/analytics"
-	"github.com/ystyle/kaf-cli/internal/converter"
-	"github.com/ystyle/kaf-cli/internal/core"
-	"github.com/ystyle/kaf-cli/internal/model"
-	"github.com/ystyle/kaf-cli/internal/progress"
 )
 
 // secret 和 measurement 用于埋点上报,发布构建时用 ldflags 注入。
@@ -80,12 +76,12 @@ func run(args []string) int {
 	// 在程序入口统一关闭,不去库代码里修改全局 logger。
 	log.SetOutput(io.Discard)
 
-	book, err := model.NewBookSimple("")
+	book, err := kafcli.NewSimpleBook("")
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "错误: %s\n", err)
 		return exitUsage
 	}
-	book.Printer = progress.New(os.Stdout)
+	book.Printer = kafcli.NewPrinter(os.Stdout)
 	// 非致命提示(封面服务不可用等)统一在退出前打到 stderr,
 	// 不管从哪个 return 出去都不会漏。
 	defer func() {
@@ -122,8 +118,8 @@ func run(args []string) int {
 		return exitUsage
 	}
 
-	if err := core.Check(ctx, book, kafcli.Version); err != nil {
-		if errors.Is(err, model.ErrNotTxtFile) {
+	if err := kafcli.Check(ctx, book, kafcli.Version); err != nil {
+		if errors.Is(err, kafcli.ErrNotTxtFile) {
 			// 拖到了非 txt 文件上,不需要刷屏打印全部参数。
 			fmt.Fprintf(os.Stderr, "错误: %s\n", err)
 			return exitUsage
@@ -142,7 +138,7 @@ func run(args []string) int {
 		return exitUsage
 	}
 
-	if err := core.Parse(ctx, book); err != nil {
+	if err := kafcli.Parse(ctx, book); err != nil {
 		fmt.Fprintf(os.Stderr, "错误: %s\n", err)
 		if errors.Is(err, context.Canceled) {
 			return exitInterrupt
@@ -150,8 +146,10 @@ func run(args []string) int {
 		return exitParseFile
 	}
 
-	conv := converter.Dispatcher{Book: book}
-	if err := conv.Convert(ctx); err != nil {
+	// 这里刻意不用 kafcli.Convert:命令行在 Check 之后、Parse 之前还要
+	// 埋点与打印书籍信息,所以按 Check → 埋点 → WriteInfo → Parse → Build
+	// 分步走。
+	if err := kafcli.Build(ctx, book); err != nil {
 		fmt.Fprintf(os.Stderr, "错误: %s\n", err)
 		if errors.Is(err, context.Canceled) {
 			return exitInterrupt

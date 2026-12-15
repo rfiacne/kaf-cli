@@ -21,7 +21,6 @@ import (
 	"golang.org/x/text/transform"
 
 	"github.com/ystyle/kaf-cli/internal/model"
-	"github.com/ystyle/kaf-cli/internal/utils"
 )
 
 // sniffSize 是探测字符编码时采样的字节数。
@@ -345,7 +344,7 @@ func Parse(ctx context.Context, book *model.Book) (err error) {
 				return fmt.Errorf("读取文件出错: %w", readErr)
 			}
 			if line = strings.TrimSpace(line); line != "" {
-				utils.AddPart(&content, sanitizeHTMLTags(line))
+				addPart(&content, sanitizeHTMLTags(line))
 			}
 			// 最后一章统一在循环外收尾,否则这里追加一次、
 			// 下面又追加一次,末章会被写两遍。
@@ -384,7 +383,7 @@ func Parse(ctx context.Context, book *model.Book) (err error) {
 				continue
 			}
 		}
-		utils.AddPart(&content, sanitizeHTMLTags(line))
+		addPart(&content, sanitizeHTMLTags(line))
 	}
 
 	// 文件结尾:把最后一章写进去。空文件不产生空章节。

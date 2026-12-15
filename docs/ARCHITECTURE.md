@@ -23,8 +23,10 @@ kaf-cli 把 txt 小说转成 epub / azw3 / mobi。本文描述代码分层、依
           │
           ├── internal/style     (CSS 组装,无内部依赖)
           ├── internal/progress  (进度输出,无内部依赖)
-          ├── internal/utils     (文件/编码/外部命令等小工具,无内部依赖)
-          └── internal/analytics (GA4 埋点上报,无内部依赖)
+          ├── internal/utils     (无业务语义的通用小工具,无内部依赖)
+          ├── internal/analytics (GA4 埋点上报,无内部依赖)
+          ├── internal/cover     (orly 在线封面生成,只依赖 utils)
+          └── internal/kindlegen (kindlegen 查找与执行,只依赖 utils)
 ```
 
 箭头方向 = import 方向；任何一条边都不允许反向。
@@ -37,12 +39,14 @@ kaf-cli 把 txt 小说转成 epub / azw3 / mobi。本文描述代码分层、依
 | `internal/converter` | 格式写出：epub（go-epub fork）、azw3 / mobi（第三方库）、kindlegen 转换、多格式调度与失败聚合（`Dispatcher`）。CSS 组装在这里（`styleOptions`）。 |
 | `internal/style` | 电子书 CSS 模板与拼装（`Options`、`Finalize`）。 |
 | `internal/progress` | 人类可读进度输出（`Printer`：Printf / Println / Raw）。库代码不直接写 stdout，输出一律由调用方注入。 |
-| `internal/utils` | 小工具：编码、封面生成、外部命令（`Run`、`LookKindlegen`）、环境变量 `GetEnv` 等。 |
+| `internal/utils` | 只放无业务语义的通用小工具:路径存在性 `IsExists`、文件名清理 `SanitizeFileName`、环境变量 `GetEnv`。 |
+| `internal/cover` | orly 在线封面生成(`GenCover`):请求、下载、落盘到专用临时目录;颜色解析私有。 |
+| `internal/kindlegen` | mobi 转换的外部工具链:查找 kindlegen(`LookKindlegen`)与执行外部命令(`Run`)。 |
 | `internal/analytics` | 可选的 GA4 Measurement Protocol 使用统计。尽力而为，失败不影响转换；`KAF_CLI_TELEMETRY=off` / `KAF_CLI_NO_TELEMETRY=1` 关闭。 |
 | `internal/mcp` | stdio 型 MCP 服务实现（工具定义、参数映射、单实例锁）。 |
-| `cmd/cli` | 命令行入口：参数解析、拖拽/交互模式、退出码。参数定义来自 `kafcli.NewBookFlags`。 |
+| `cmd/cli` | 命令行入口:参数解析、拖拽/交互模式、退出码。参数定义来自 `kafcli.NewBookFlags`,转换走根包门面 `Check`/`Parse`/`Build`(分步走,因为 Check 之后要埋点与打印书籍信息);仓库内 import 只有根包与 `internal/analytics`。 |
 | `cmd/mcp` | MCP 服务入口（`kaf-mcp`），薄壳，逻辑在 `internal/mcp`。 |
-| `lib/` | cgo 导出（`KafConvert` / `KafPreview`），编成动态库给其他宿主。可测逻辑刻意下沉到普通 Go 函数（cgo 不能写 `_test.go`）。 |
+| `lib/` | cgo 导出(`KafConvert` / `KafPreview`),编成动态库给其他宿主。与 cmd/cli 同样走根包门面(Check/Parse/Build,进度输出丢弃)。可测逻辑刻意下沉到普通 Go 函数(cgo 不能写 `_test.go`)。 |
 | `gui/` | 桌面 GUI，**独立 Go module**（`package main`，界面引擎 MyGo）。转换在本进程内调根包 `kafcli`，参数、日志、进度与 CLI 同一份代码。 |
 | `tools/archcheck` | 依赖边界检查程序，`just arch-check` 与 CI 都跑它（见下）。 |
 | `skills/kaf-cli/` | Agent Skill：`SKILL.md` + `references/cli-reference.md` 等，面向 AI 助手的使用说明。 |
@@ -52,8 +56,10 @@ kaf-cli 把 txt 小说转成 epub / azw3 / mobi。本文描述代码分层、依
 ## 依赖规则
 
 1. **internal 包不互相循环。** `internal/model`、`internal/style`、`internal/progress`、
-   `internal/utils`、`internal/analytics` 是底座（只依赖标准库），可以 import 它们；
-   `core` / `converter` / `mcp` 是编排层；根包门面在它们之上。反向 import 一律不允许。
+   `internal/utils`、`internal/analytics` 是底座(只依赖标准库),可以 import 它们;
+   `internal/cover`、`internal/kindlegen` 在 utils 之上(只依赖 utils 与标准库);
+   `core` / `converter` / `mcp` 是编排层,可以 import 封面、kindlegen 与底座;
+   根包门面在它们之上。反向 import 一律不允许。
 2. **gui 只能 import 根包 `github.com/ystyle/kaf-cli`，禁止
    `github.com/ystyle/kaf-cli/internal/...`。** gui 是独立 module，物理上就摸不到
    internal 的导出面之外的东西；需要 Printer 之类的类型用 `kafcli.NewPrinter` 的返回值

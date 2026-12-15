@@ -1,4 +1,4 @@
-package utils
+package core
 
 import "strings"
 
@@ -17,15 +17,15 @@ var supportedLangs = map[string]struct{}{
 	"nl": {},
 }
 
-// DefaultLang 是语言标签非法时使用的回退值。
-const DefaultLang = "en"
+// defaultLang 是语言标签非法时使用的回退值。
+const defaultLang = "en"
 
 // ParseLang 校验语言标签。空值或不在支持列表内的标签一律回退到 en,
 // 避免把非法值写进 epub/azw3 元数据。大小写和首尾空格不敏感。
-func ParseLang(lang string) string {
+func parseLang(lang string) string {
 	lang = strings.ToLower(strings.TrimSpace(lang))
 	if _, ok := supportedLangs[lang]; ok {
 		return lang
 	}
-	return DefaultLang
+	return defaultLang
 }

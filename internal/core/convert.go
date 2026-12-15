@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/ystyle/kaf-cli/internal/cover"
 	"github.com/ystyle/kaf-cli/internal/model"
 	"github.com/ystyle/kaf-cli/internal/utils"
 )
@@ -76,7 +77,7 @@ func setDefaultValues(book *model.Book) {
 		book.Out = utils.SanitizeFileName(book.Bookname, "book")
 	}
 	stripDuplicatedFormatExt(book)
-	book.Lang = utils.ParseLang(book.Lang)
+	book.Lang = parseLang(book.Lang)
 }
 
 // formatExts 是产物会拼上的扩展名。产物名是"输出名 + 扩展名",所以输出名
@@ -108,9 +109,9 @@ func stripDuplicatedFormatExt(book *model.Book) {
 	}
 }
 
-// genCover 是 utils.GenCover 的引用,只是为了在测试里替换成
+// genCover 是 cover.GenCover 的引用,只是为了在测试里替换成
 // "封面服务不可用"而不用真去联网。
-var genCover = utils.GenCover
+var genCover = cover.GenCover
 
 // validateOutputDir 在解析开始之前确认输出目录存在。
 // 产物真正落盘是在整本书解析完之后,目录不存在的话要白等几十秒

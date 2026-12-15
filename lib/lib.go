@@ -12,14 +12,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 
 	kafcli "github.com/ystyle/kaf-cli"
 	"github.com/ystyle/kaf-cli/internal/analytics"
-	"github.com/ystyle/kaf-cli/internal/converter"
-	"github.com/ystyle/kaf-cli/internal/core"
-	"github.com/ystyle/kaf-cli/internal/model"
-	"github.com/ystyle/kaf-cli/internal/progress"
 )
 
 var (
@@ -45,27 +42,26 @@ func KafConvert(params *C.char) int64 {
 // 边界层无法直接用单测覆盖,所以把可测逻辑全部下沉到这里,
 // 导出层则由 TestSharedLibraryExportsAPI 编真实动态库验证符号进了 ABI。
 func convertBook(params string) int64 {
-	var book model.Book
+	var book kafcli.Book
 	if err := json.Unmarshal([]byte(params), &book); err != nil {
 		return 1
 	}
-	book.Printer = progress.Nop()
+	// 进度输出写到 io.Discard:与 progress.Nop() 同样丢弃全部输出,
+	// cgo 宿主进程的 stdout 不属于本库。
+	book.Printer = kafcli.NewPrinter(io.Discard)
 	// cgo 入参里没有取消通道可用,只能用根 context。
 	ctx := context.Background()
-	if err := core.Check(ctx, &book, version); err != nil {
+	if err := kafcli.Check(ctx, &book, version); err != nil {
 		return 2
 	}
 	if err := analytics.Analytics(ctx, version, secret, measurement, book.Format); err != nil {
 		// 上报失败不影响转换,只在宿主的标准错误上留一行提示。
 		fmt.Fprintf(os.Stderr, "kaf: 数据上报失败,已忽略: %v\n", err)
 	}
-	if err := core.Parse(ctx, &book); err != nil {
+	if err := kafcli.Parse(ctx, &book); err != nil {
 		return 3
 	}
-	conv := converter.Dispatcher{
-		Book: &book,
-	}
-	if err := conv.Convert(ctx); err != nil {
+	if err := kafcli.Build(ctx, &book); err != nil {
 		return 4
 	}
 	return 0
@@ -82,17 +78,17 @@ func KafPreview(params *C.char) *C.char {
 
 // previewBook 是 KafPreview 的实体,返回 Go 字符串。
 func previewBook(params string) string {
-	var bookArg model.Book
+	var bookArg kafcli.Book
 	if err := json.Unmarshal([]byte(params), &bookArg); err != nil {
 		return fmt.Sprintf("ERROR: 参数错误, %s", err.Error())
 	}
-	bookArg.Printer = progress.Nop()
+	bookArg.Printer = kafcli.NewPrinter(io.Discard)
 	// 同上:cgo 入口没有取消信号。
 	ctx := context.Background()
-	if err := core.Check(ctx, &bookArg, version); err != nil {
+	if err := kafcli.Check(ctx, &bookArg, version); err != nil {
 		return fmt.Sprintf("ERROR: 参数错误, %s", err.Error())
 	}
-	if err := core.Parse(ctx, &bookArg); err != nil {
+	if err := kafcli.Parse(ctx, &bookArg); err != nil {
 		return fmt.Sprintf("ERROR: 解析错误, %s", err.Error())
 	}
 	bs, err := json.Marshal(bookArg.SectionList)

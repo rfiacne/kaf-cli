@@ -1,4 +1,7 @@
-package utils
+// Package cover 调用 orly 在线服务生成 O'Reilly 风格封面:请求、下载、
+// 落盘与颜色解析都在这一处。调用方用完返回的临时目录后要整体删除
+// (见 Book.CoverTempDir)。
+package cover
 
 import (
 	"context"
@@ -13,6 +16,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ystyle/kaf-cli/internal/utils"
 )
 
 // orly 服务提供 O'Reilly 风格的封面模板编号(0-41)。
@@ -104,7 +109,7 @@ func GenCover(ctx context.Context, title, author, color string, imgIdx int) (cov
 	if err != nil {
 		return "", "", fmt.Errorf("创建封面临时目录失败: %w", err)
 	}
-	coverPath = filepath.Join(dir, SanitizeFileName(title, "cover")+".jpg")
+	coverPath = filepath.Join(dir, utils.SanitizeFileName(title, "cover")+".jpg")
 	if err := os.WriteFile(coverPath, bs, 0o600); err != nil {
 		return "", dir, errors.Join(
 			fmt.Errorf("保存封面失败: %w", err),
@@ -121,15 +126,15 @@ func pickColor(color string) string {
 	if strings.HasPrefix(color, "#") {
 		return color
 	}
-	i := ParseInt(color)
+	i := parseInt(color)
 	if i < 1 || i >= len(colors) {
 		i = rand.Intn(len(colors))
 	}
 	return colors[i]
 }
 
-// ParseInt 宽松地解析整数,无法解析时返回 0。
-func ParseInt(v string) int {
+// parseInt 宽松地解析整数,无法解析时返回 0。
+func parseInt(v string) int {
 	v = strings.ReplaceAll(v, ",", "")
 	i, err := strconv.ParseInt(v, 0, 32)
 	if err != nil {

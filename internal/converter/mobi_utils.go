@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ystyle/kaf-cli/internal/kindlegen"
 	"github.com/ystyle/kaf-cli/internal/model"
 	"github.com/ystyle/kaf-cli/internal/utils"
 )
@@ -19,7 +20,7 @@ const kindlegenFatalExitCode = 2
 // ConvertToMobi 调用 kindlegen 把已生成的 epub 转成 mobi。
 // kindlegen 可以跑上几分钟,ctx 取消时会直接杀掉子进程。
 func ConvertToMobi(ctx context.Context, epubPath, lang string, p model.Printer) error {
-	command := utils.LookKindlegen()
+	command := kindlegen.LookKindlegen()
 	if command == "" {
 		return fmt.Errorf("未找到 kindlegen,无法生成 mobi 格式")
 	}
@@ -27,7 +28,7 @@ func ConvertToMobi(ctx context.Context, epubPath, lang string, p model.Printer) 
 	p.Println("转换mobi比较花时间, 大约耗时1-10分钟, 请等待...")
 
 	start := time.Now()
-	err := utils.Run(ctx, p.Raw(), command, "-dont_append_source", "-locale", lang, "-c1", epubPath)
+	err := kindlegen.Run(ctx, p.Raw(), command, "-dont_append_source", "-locale", lang, "-c1", epubPath)
 	if err != nil {
 		var exitErr *exec.ExitError
 		if !errors.As(err, &exitErr) || exitErr.ExitCode() >= kindlegenFatalExitCode {

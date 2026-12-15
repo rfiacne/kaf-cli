@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ystyle/kaf-cli/internal/kindlegen"
 	"github.com/ystyle/kaf-cli/internal/model"
-	"github.com/ystyle/kaf-cli/internal/utils"
 )
 
 // Dispatcher 按 book.Format 生成需要的格式。
@@ -57,7 +57,7 @@ func (d *Dispatcher) Convert(ctx context.Context) error {
 	}
 	lookKindlegen := d.lookKindlegen
 	if lookKindlegen == nil {
-		lookKindlegen = utils.LookKindlegen
+		lookKindlegen = kindlegen.LookKindlegen
 	}
 
 	// 联网生成的封面是临时文件,转换结束后统一清理。

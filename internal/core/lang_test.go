@@ -1,4 +1,4 @@
-package utils
+package core
 
 import "testing"
 
@@ -14,20 +14,20 @@ func TestParseLang(t *testing.T) {
 		{"首尾空格忽略", "  en ", "en"},
 		// 下面这些是历史 bug:旧实现用 strings.Contains 在白名单字符串里
 		// 做子串匹配,单字母和拼接值都能蒙混过关。
-		{"单字母 n 非法", "n", DefaultLang},
-		{"单字母 d 非法", "d", DefaultLang},
-		{"单字母 e 非法", "e", DefaultLang},
-		{"逗号拼接非法", "ja,pt", DefaultLang},
-		{"分号拼接非法", "zh;en", DefaultLang},
-		{"子串非法", "zhh", DefaultLang},
-		{"空值回退", "", DefaultLang},
-		{"完全无关的语言", "klingon", DefaultLang},
+		{"单字母 n 非法", "n", defaultLang},
+		{"单字母 d 非法", "d", defaultLang},
+		{"单字母 e 非法", "e", defaultLang},
+		{"逗号拼接非法", "ja,pt", defaultLang},
+		{"分号拼接非法", "zh;en", defaultLang},
+		{"子串非法", "zhh", defaultLang},
+		{"空值回退", "", defaultLang},
+		{"完全无关的语言", "klingon", defaultLang},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := ParseLang(tt.in); got != tt.want {
-				t.Errorf("ParseLang(%q) = %q, 期望 %q", tt.in, got, tt.want)
+			if got := parseLang(tt.in); got != tt.want {
+				t.Errorf("parseLang(%q) = %q, 期望 %q", tt.in, got, tt.want)
 			}
 		})
 	}
@@ -36,9 +36,9 @@ func TestParseLang(t *testing.T) {
 func TestParseLangAlwaysReturnsSupported(t *testing.T) {
 	// 任何输入都必须落在白名单里,否则会把非法标签写进电子书元数据。
 	for _, in := range []string{"", " ", "ZH", "zh_CN", "zh-CN", "!!!"} {
-		got := ParseLang(in)
+		got := parseLang(in)
 		if _, ok := supportedLangs[got]; !ok {
-			t.Errorf("ParseLang(%q) = %q, 不在支持列表内", in, got)
+			t.Errorf("parseLang(%q) = %q, 不在支持列表内", in, got)
 		}
 	}
 }

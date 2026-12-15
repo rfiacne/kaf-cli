@@ -1,8 +1,10 @@
-package utils
+package cover
 
 import (
 	"strings"
 	"testing"
+
+	"github.com/ystyle/kaf-cli/internal/utils"
 )
 
 // 回归测试:旧实现直接取 colors[i],`-cover-orly-color 99` 会 panic
@@ -67,15 +69,15 @@ func TestParseInt(t *testing.T) {
 		{"99999999999999999999", 0}, // 超范围按 0 处理,交给上层回落逻辑
 	}
 	for _, tt := range tests {
-		if got := ParseInt(tt.in); got != tt.want {
-			t.Errorf("ParseInt(%q) = %d, 期望 %d", tt.in, got, tt.want)
+		if got := parseInt(tt.in); got != tt.want {
+			t.Errorf("parseInt(%q) = %d, 期望 %d", tt.in, got, tt.want)
 		}
 	}
 }
 
 func TestSanitizeCoverFileName(t *testing.T) {
 	// 书名里的路径分隔符不能带进临时目录的文件名。
-	got := SanitizeFileName(`/../evil`, "cover")
+	got := utils.SanitizeFileName(`/../evil`, "cover")
 	if strings.ContainsAny(got, `/\`) {
 		t.Errorf("封面文件名仍含路径分隔符: %q", got)
 	}
