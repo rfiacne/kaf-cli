@@ -18,76 +18,76 @@
 
 ## 队列列表页(view_queue.go 左列)
 
-| QueueTitle | 待处理文件列表 | Pending Files | `gui/view_queue.go:39` |
-| ClearAll | 清空 | Clear | `gui/view_queue.go:41` |
-| AddTxt | 添加 TXT | Add TXT | `gui/view_queue.go:49` |
-| Remove | 移除 | Remove | `gui/view_queue.go:51` |
-| DropHintEmpty | 把 .txt 拖进来,或点上面的「添加 TXT」 | Drop .txt files here, or click Add TXT above. | `gui/view_queue.go:66` |
-| DropHintMore | 拖到这里继续添加 | Drop more files here | `gui/view_queue.go:68` |
-| EmptyQueueText | 队列为空。书名作者优先从正文识别,识别不到用文件名,都可以改。 | The queue is empty. Titles and authors are read from the content first, falling back to the file name — all editable. | `gui/view_queue.go:72` |
-| ReorderHint | 拖动行可以调整转换顺序。 | Drag rows to change the conversion order. | `gui/view_queue.go:74` |
-| QueueCountFmt | 队列 %d 本,就绪 %d 本 | Queue: %d books, %d ready | `gui/view_queue.go:105` |
-| RulesBtn | 规则 | Rules | `gui/view_defaults.go:97`, `gui/view_queue.go:147` |
-| RemoveOne | 移除这本 | Remove this book | `gui/view_queue.go:154` |
-| DetailEmpty | 选中一本书后在这里改书名、作者与输出目录。 | Select a book to edit its title, author, and output directory. | `gui/view_queue.go:190` |
-| Title | 书名 | Title | `gui/view_design.go:66`, `gui/view_queue.go:196` |
-| Author | 作者 | Author | `gui/view_design.go:68`, `gui/view_queue.go:198` |
-| Redetect | 从内容重新识别 | Detect From Content | `gui/view_queue.go:205` |
-| OutDir | 输出目录 | Output Directory | `gui/view_queue.go:208` |
-| OutUnset | (未识别) | (not detected) | `gui/view_queue.go:210` |
-| Choose | 选择 | Choose | `gui/view_queue.go:212` |
-| LangField | 语种 | Language | `gui/view_queue.go:215` |
-| EncField | 文本编码 | Text Encoding | `gui/view_queue.go:219` |
-| FormatField | 输出格式 | Output Format | `gui/view_queue.go:222` |
-| StatusPrefix | 状态: | Status:  | `gui/view_queue.go:233`, `gui/view_queue.go:235` |
-| PickTxtTitle | 选择 TXT 文件 | Select TXT Files | `gui/view_queue.go:245` |
-| TxtFilter | TXT 小说 | TXT Novels | `gui/view_queue.go:247` |
-| PickFilesFailed | 打开文件选择框失败: | Failed to open the file picker:  | `gui/view_queue.go:251` |
-| PickOutTitle | 选择输出目录 | Choose Output Directory | `gui/view_queue.go:266` |
-| PickOutFailed | 打开输出目录选择框失败: | Failed to open the directory picker:  | `gui/view_queue.go:272` |
+| QueueTitle | 待处理文件列表 | Pending Files | `gui/view_queue.go:40` |
+| ClearAll | 清空 | Clear | `gui/view_queue.go:42` |
+| AddTxt | 添加 TXT | Add TXT | `gui/view_queue.go:50` |
+| Remove | 移除 | Remove | `gui/view_queue.go:52` |
+| DropHintEmpty | 把 .txt 拖进来,或点上面的「添加 TXT」 | Drop .txt files here, or click Add TXT above. | `gui/view_queue.go:67` |
+| DropHintMore | 拖到这里继续添加 | Drop more files here | `gui/view_queue.go:69` |
+| EmptyQueueText | 队列为空。书名作者优先从正文识别,识别不到用文件名,都可以改。 | The queue is empty. Titles and authors are read from the content first, falling back to the file name — all editable. | `gui/view_queue.go:73` |
+| ReorderHint | 拖动行可以调整转换顺序。 | Drag rows to change the conversion order. | `gui/view_queue.go:75` |
+| QueueCountFmt | 队列 %d 本,就绪 %d 本 | Queue: %d books, %d ready | `gui/view_queue.go:106` |
+| RulesBtn | 规则 | Rules | `gui/view_defaults.go:97`, `gui/view_queue.go:148` |
+| RemoveOne | 移除这本 | Remove this book | `gui/view_queue.go:155` |
+| DetailEmpty | 选中一本书后在这里改书名、作者与输出目录。 | Select a book to edit its title, author, and output directory. | `gui/view_queue.go:191` |
+| Title | 书名 | Title | `gui/view_design.go:67`, `gui/view_queue.go:197` |
+| Author | 作者 | Author | `gui/view_design.go:69`, `gui/view_queue.go:199` |
+| Redetect | 从内容重新识别 | Detect From Content | `gui/view_queue.go:206` |
+| OutDir | 输出目录 | Output Directory | `gui/view_queue.go:209` |
+| OutUnset | (未识别) | (not detected) | `gui/view_queue.go:211` |
+| Choose | 选择 | Choose | `gui/view_queue.go:213` |
+| LangField | 语种 | Language | `gui/view_queue.go:216` |
+| EncField | 文本编码 | Text Encoding | `gui/view_queue.go:220` |
+| FormatField | 输出格式 | Output Format | `gui/view_queue.go:223` |
+| StatusPrefix | 状态: | Status:  | `gui/view_queue.go:234`, `gui/view_queue.go:236` |
+| PickTxtTitle | 选择 TXT 文件 | Select TXT Files | `gui/view_queue.go:246` |
+| TxtFilter | TXT 小说 | TXT Novels | `gui/view_queue.go:248` |
+| PickFilesFailed | 打开文件选择框失败: | Failed to open the file picker:  | `gui/view_queue.go:252` |
+| PickOutTitle | 选择输出目录 | Choose Output Directory | `gui/view_queue.go:267` |
+| PickOutFailed | 打开输出目录选择框失败: | Failed to open the directory picker:  | `gui/view_queue.go:273` |
 
 ## 状态词(state.go / view_queue.go 的 pill 与状态行)
 
-| StWait | 待处理 | Pending | `gui/i18n.go:86` |
-| StReady | 就绪 | Ready | `gui/i18n.go:88` |
-| StBad | 无法识别 | Unrecognized | `gui/i18n.go:90` |
-| StRunning | 转换中 | Converting | `gui/i18n.go:92` |
-| StDone | 已完成 | Done | `gui/i18n.go:94` |
-| StFailed | 失败 | Failed | `gui/i18n.go:96` |
-| StWaiting | 等待入队 | Waiting to enqueue | `gui/state.go:591` |
-| StPreparing | 正在准备… | Preparing… | `gui/state.go:585` |
-| SummaryLineFmt | 完成 %d 本,失败 %d 本 | Finished: %d succeeded, %d failed | `gui/state.go:589` |
+| StWait | 待处理 | Pending | `gui/i18n.go:87` |
+| StReady | 就绪 | Ready | `gui/i18n.go:89` |
+| StBad | 无法识别 | Unrecognized | `gui/i18n.go:91` |
+| StRunning | 转换中 | Converting | `gui/i18n.go:93` |
+| StDone | 已完成 | Done | `gui/i18n.go:95` |
+| StFailed | 失败 | Failed | `gui/i18n.go:97` |
+| StWaiting | 等待入队 | Waiting to enqueue | `gui/state.go:599` |
+| StPreparing | 正在准备… | Preparing… | `gui/state.go:593` |
+| SummaryLineFmt | 完成 %d 本,失败 %d 本 | Finished: %d succeeded, %d failed | `gui/state.go:597` |
 
 ## 排版表单(view_design.go)
 
-| CoverCard | 封面图 | Cover | `gui/view_design.go:16` |
-| CoverMode | 封面模式 -cover | Cover Mode -cover | `gui/view_design.go:17` |
-| PickImage | 选本地图片 | Pick Local Image | `gui/view_design.go:20` |
-| UseDefault | 改用默认 | Use Default | `gui/view_design.go:21` |
-| ImagePicked | 已选: | Selected:  | `gui/view_design.go:24` |
-| NoLocalImage | 没用本地图片 | No local image | `gui/view_design.go:26` |
-| OrlyColor | orly 主题色 -cover-orly-color(1-16 或 #hex,留空随机) | orly Theme Color -cover-orly-color (1-16 or #hex; blank = random) | `gui/view_design.go:29` |
-| OrlyIdx | orly 图案 -cover-orly-idx | orly Pattern -cover-orly-idx | `gui/view_design.go:31` |
-| LayoutCard | 段落排版 | Paragraph Layout | `gui/view_design.go:35` |
-| AlignLabel | 标题对齐 -align | Heading Alignment -align | `gui/view_design.go:36` |
-| IndentLabel | 段落缩进字数 -indent | Paragraph Indent (characters) -indent | `gui/view_design.go:38` |
-| BottomLabel | 段落间距 -bottom(可写 em、px) | Paragraph Spacing -bottom (em or px) | `gui/view_design.go:40` |
-| LineHeightText | 行高 -line-height(留空用 1.5rem) | Line Height -line-height (default 1.5rem) | `gui/view_design.go:42` |
-| TitleSizeText | 标题字号 -title-size(单位 rem,留空用 1.8) | Heading Size -title-size (in rem; default 1.8) | `gui/view_design.go:44` |
-| CSSCard | 自定义样式表 | Custom Stylesheet | `gui/view_design.go:48` |
-| PickCSS | 选 CSS 文件 | Pick CSS File | `gui/view_design.go:50` |
-| ClearCSS | 清除 | Clear | `gui/view_design.go:51` |
-| CSSBuiltin | 只用内置样式 | Built-in styles only | `gui/view_design.go:52` |
-| CSSNote | 样式文件会被原样追加到默认样式之后,优先级高于命令行里的 -custom-css。 | The stylesheet is appended verbatim after the default styles and takes priority over -custom-css on the command line. | `gui/view_design.go:55` |
-| CoverLocalLine | 封面:本地图片 | Cover: local image | `gui/view_design.go:80` |
-| CoverOrlyLine | 封面:转换时联网生成 orly 色卡 | Cover: orly color card generated online while converting | `gui/view_design.go:84` |
-| CoverNoneLine | 封面:不使用 | Cover: none | `gui/view_design.go:86` |
-| CoverAutoLine | 封面:同目录 cover.png | Cover: cover.png in the same directory | `gui/view_design.go:88` |
-| PickCoverTitle | 选择封面图片 | Select Cover Image | `gui/view_design.go:110` |
-| ImageFilter | 图片 | Images | `gui/view_design.go:111` |
-| PickCoverFailed | 打开封面图片选择框失败: | Failed to open the cover image picker:  | `gui/view_design.go:115` |
-| PickCSSTitle | 选择 CSS 文件 | Select CSS File | `gui/view_design.go:128` |
-| PickCSSFailed | 打开 CSS 文件选择框失败: | Failed to open the CSS file picker:  | `gui/view_design.go:133` |
+| CoverCard | 封面图 | Cover | `gui/view_design.go:17` |
+| CoverMode | 封面模式 -cover | Cover Mode -cover | `gui/view_design.go:18` |
+| PickImage | 选本地图片 | Pick Local Image | `gui/view_design.go:21` |
+| UseDefault | 改用默认 | Use Default | `gui/view_design.go:22` |
+| ImagePicked | 已选: | Selected:  | `gui/view_design.go:25` |
+| NoLocalImage | 没用本地图片 | No local image | `gui/view_design.go:27` |
+| OrlyColor | orly 主题色 -cover-orly-color(1-16 或 #hex,留空随机) | orly Theme Color -cover-orly-color (1-16 or #hex; blank = random) | `gui/view_design.go:30` |
+| OrlyIdx | orly 图案 -cover-orly-idx | orly Pattern -cover-orly-idx | `gui/view_design.go:32` |
+| LayoutCard | 段落排版 | Paragraph Layout | `gui/view_design.go:36` |
+| AlignLabel | 标题对齐 -align | Heading Alignment -align | `gui/view_design.go:37` |
+| IndentLabel | 段落缩进字数 -indent | Paragraph Indent (characters) -indent | `gui/view_design.go:39` |
+| BottomLabel | 段落间距 -bottom(可写 em、px) | Paragraph Spacing -bottom (em or px) | `gui/view_design.go:41` |
+| LineHeightText | 行高 -line-height(留空用 1.5rem) | Line Height -line-height (default 1.5rem) | `gui/view_design.go:43` |
+| TitleSizeText | 标题字号 -title-size(单位 rem,留空用 1.8) | Heading Size -title-size (in rem; default 1.8) | `gui/view_design.go:45` |
+| CSSCard | 自定义样式表 | Custom Stylesheet | `gui/view_design.go:49` |
+| PickCSS | 选 CSS 文件 | Pick CSS File | `gui/view_design.go:51` |
+| ClearCSS | 清除 | Clear | `gui/view_design.go:52` |
+| CSSBuiltin | 只用内置样式 | Built-in styles only | `gui/view_design.go:53` |
+| CSSNote | 样式文件会被原样追加到默认样式之后,优先级高于命令行里的 -custom-css。 | The stylesheet is appended verbatim after the default styles and takes priority over -custom-css on the command line. | `gui/view_design.go:56` |
+| CoverLocalLine | 封面:本地图片 | Cover: local image | `gui/view_design.go:81` |
+| CoverOrlyLine | 封面:转换时联网生成 orly 色卡 | Cover: orly color card generated online while converting | `gui/view_design.go:85` |
+| CoverNoneLine | 封面:不使用 | Cover: none | `gui/view_design.go:87` |
+| CoverAutoLine | 封面:同目录 cover.png | Cover: cover.png in the same directory | `gui/view_design.go:89` |
+| PickCoverTitle | 选择封面图片 | Select Cover Image | `gui/view_design.go:111` |
+| ImageFilter | 图片 | Images | `gui/view_design.go:112` |
+| PickCoverFailed | 打开封面图片选择框失败: | Failed to open the cover image picker:  | `gui/view_design.go:116` |
+| PickCSSTitle | 选择 CSS 文件 | Select CSS File | `gui/view_design.go:129` |
+| PickCSSFailed | 打开 CSS 文件选择框失败: | Failed to open the CSS file picker:  | `gui/view_design.go:134` |
 
 ## 规则表单(view_chapters.go)
 
@@ -106,7 +106,7 @@
 | ParseNever | 还没试过 | Not tried yet | `gui/view_chapters.go:49` |
 | ChapterListLabel | 章节列表 | Chapter List | `gui/view_chapters.go:55` |
 | ChapterListEmpty | 点「试解析」后,这里列出识别到的章节标题。 | Run Try Parse to list the detected chapter titles here. | `gui/view_chapters.go:64` |
-| UntitledTitle | (无标题) | (Untitled) | `gui/chapters.go:55` |
+| UntitledTitle | (无标题) | (Untitled) | `gui/chapters.go:71` |
 
 ## 默认设置页与抽屉(view_defaults.go)
 
@@ -119,59 +119,64 @@
 
 | UILangCard | 界面语言 | Interface Language | `gui/view_defaults.go:30` |
 | UILangFollow | 跟随系统 | Follow System | `gui/view_defaults.go:38` |
-| UILangSaveFailed | 界面语言没能保存: | Failed to save the interface language:  | `gui/view.go:41` |
+| UILangSaveFailed | 界面语言没能保存: | Failed to save the interface language:  | `gui/view.go:42` |
 
 ## 命令行与日志页(view_console.go)
 
-| CLIPreviewTitle | 等价 kaf-cli 命令 | Equivalent kaf-cli Command | `gui/view_console.go:186` |
-| CopyCommand | 复制命令 | Copy Command | `gui/view_console.go:187` |
-| CLIPreviewHint | 命令行按当前设置生成,可以贴进终端里跑。 | The command reflects your current settings — paste it into a terminal to run. | `gui/view_console.go:194` |
-| CopyFailed | 复制命令失败: | Failed to copy the command:  | `gui/view_console.go:203` |
-| CopyDone | 命令已复制,贴进终端就能跑 | Command copied — paste it into a terminal to run | `gui/view_console.go:207` |
-| RunLog | 运行日志 | Run Log | `gui/view_console.go:221` |
-| ClearLog | 清空日志 | Clear Log | `gui/view_console.go:247` |
+| CLIPreviewTitle | 等价 kaf-cli 命令 | Equivalent kaf-cli Command | `gui/view_console.go:226` |
+| CopyCommand | 复制命令 | Copy Command | `gui/view_console.go:227` |
+| CLIPreviewHint | 命令行按当前设置生成,可以贴进终端里跑。 | The command reflects your current settings — paste it into a terminal to run. | `gui/view_console.go:234` |
+| CopyFailed | 复制命令失败: | Failed to copy the command:  | `gui/view_console.go:243` |
+| CopyDone | 命令已复制,贴进终端就能跑 | Command copied — paste it into a terminal to run | `gui/view_console.go:247` |
+| RunLog | 运行日志 | Run Log | `gui/view_console.go:261` |
+| ClearLog | 清空日志 | Clear Log | `gui/view_console.go:279` |
 
 ## 入队与转换流程(state.go / convert.go / redetect.go / prefs.go / chapters.go)
 
-| StopFirst | 正在转换,先点「停止」再加入文件。 | Conversion is running — click Stop before adding more files. | `gui/state.go:347` |
-| NoFilesPicked | 没选中文件。 | No file selected. | `gui/state.go:397` |
-| SummaryNothing | 没收到文件:把 .txt 拖进窗口,或用「选择 TXT 文件」。 | Nothing added: drop .txt files into the window, or use Select TXT Files. | `gui/state.go:408` |
-| SummaryAddedFmt | 加入 %d 本。 | Added %d book(s). | `gui/state.go:410` |
-| SummaryAddedSkippedFmt | 加入 %d 本,跳过 %d 个(不是 txt / 不存在 / 已在队列)。 | Added %d; skipped %d (not txt / missing / already in queue). | `gui/state.go:412` |
-| SummaryNoneFmt | %d 个都没加入:不是 txt、已经在了,或者文件不存在。 | None of the %d files were added: not txt, already in queue, or missing. | `gui/state.go:414` |
+| StopFirst | 正在转换,先点「停止」再加入文件。 | Conversion is running — click Stop before adding more files. | `gui/state.go:343` |
+| NoFilesPicked | 没选中文件。 | No file selected. | `gui/state.go:393` |
+| SummaryNothing | 没收到文件:把 .txt 拖进窗口,或用「选择 TXT 文件」。 | Nothing added: drop .txt files into the window, or use Select TXT Files. | `gui/state.go:404` |
+| SummaryAddedFmt | 加入 %d 本。 | Added %d book(s). | `gui/state.go:406` |
+| SummaryAddedSkippedFmt | 加入 %d 本,跳过 %d 个(不是 txt / 不存在 / 已在队列)。 | Added %d; skipped %d (not txt / missing / already in queue). | `gui/state.go:408` |
+| SummaryNoneFmt | %d 个都没加入:不是 txt、已经在了,或者文件不存在。 | None of the %d files were added: not txt, already in queue, or missing. | `gui/state.go:410` |
 | RememberFailed | 没能记住设置: | Failed to save settings:  | `gui/prefs.go:52` |
 | RedetectNothing | 未能从内容识别出书名或作者,保持原值 | Could not detect a title or author from the content; values kept | `gui/redetect.go:21` |
-| Canceled | 已取消 | Canceled | `gui/convert.go:36`, `gui/convert.go:127`, `gui/convert.go:141` |
-| FileGone | 文件已经不在了 | The file is gone | `gui/convert.go:120` |
-| ParseFileGone | 这个 txt 读不到了,可能已被移走或改名 | This txt can no longer be read — it may have been moved or renamed | `gui/chapters.go:49` |
-| ParseFailed | 解析失败: | Parse failed:  | `gui/chapters.go:53` |
-| ParseNoMatch | 一章都没匹配上,把正则放宽一点 | No chapters matched — try loosening the regex | `gui/chapters.go:57` |
-| ParseChaptersFmt | %d 章 | %d chapters | `gui/chapters.go:59` |
+| Canceled | 已取消 | Canceled | `gui/convert.go:38`, `gui/convert.go:129`, `gui/convert.go:137` |
+| FileGone | 文件已经不在了 | The file is gone | `gui/convert.go:122` |
+| ParseFileGone | 这个 txt 读不到了,可能已被移走或改名 | This txt can no longer be read — it may have been moved or renamed | `gui/chapters.go:62` |
+| ParseFailed | 解析失败: | Parse failed:  | `gui/chapters.go:69` |
+| ParseNoMatch | 一章都没匹配上,把正则放宽一点 | No chapters matched — try loosening the regex | `gui/chapters.go:73` |
+| ParseChaptersFmt | %d 章 | %d chapters | `gui/chapters.go:75` |
 
 ## 完成提示与通知(finish.go / tray.go)
 
-| OpenFolder | 打开所在文件夹 | Open Folder | `gui/finish.go:87` |
-| FinishToastTitleFmt | 转换完成:成功 %d 本 | Conversion finished: %d book(s) succeeded | `gui/finish.go:74` |
-| FinishToastFailedFmt | 失败 %d 本,原因见「CLI 与日志」 | %d book(s) failed — see the CLI & Log page | `gui/finish.go:80` |
-| FinishToastOutFmt | 输出目录:%s | Output directory: %s | `gui/finish.go:82` |
+| OpenFolder | 打开所在文件夹 | Open Folder | `gui/finish.go:86` |
+| FinishToastTitleFmt | 转换完成:成功 %d 本 | Conversion finished: %d book(s) succeeded | `gui/finish.go:75` |
+| FinishToastFailedFmt | 失败 %d 本,原因见「CLI 与日志」 | %d book(s) failed — see the CLI & Log page | `gui/finish.go:81` |
+| FinishToastOutFmt | 输出目录:%s | Output directory: %s | `gui/finish.go:83` |
 | FinishNoteTitleFmt | 转换完成：成功 %d 本 | Conversion finished: %d book(s) succeeded | `gui/tray.go:152` |
 | FinishNoteFailedFmt | 失败 %d 本，原因见「CLI 与日志」 | %d book(s) failed — see the CLI & Log page | `gui/tray.go:155` |
 | FinishNoteOutFmt | 输出目录：%s | Output directory: %s | `gui/tray.go:157` |
-| OpenDirFailFmt | 打不开 %s:%s | Cannot open %s: %s | `gui/finish.go:90` |
+| OpenDirFailFmt | 打不开 %s:%s | Cannot open %s: %s | `gui/finish.go:91` |
 | OpenDirFailNoteFmt | 打不开 %s：%s | Cannot open %s: %s | `gui/tray.go:125` |
 | NotifyFailedFmt | 系统通知没发出去：%s | The system notification could not be delivered: %s | `gui/tray.go:144` |
 
 ## 托盘菜单(tray.go)
 
-| TrayShow | 显示主窗口 | Show Window | `gui/i18n.go:49` |
-| TrayQuit | 退出 | Quit | `gui/i18n.go:51` |
+| TrayShow | 显示主窗口 | Show Window | `gui/i18n.go:50` |
+| TrayQuit | 退出 | Quit | `gui/i18n.go:52` |
 
 ## 下拉选项的展示名(settings 存的值是持久化键,展示时才翻译)
 
-| OptEncAuto | 自动 | Auto | `gui/i18n.go:62` |
-| OptLangZh | 简体中文 | Simplified Chinese | `gui/i18n.go:64` |
-| OptLangZhTW | 繁體中文 | Traditional Chinese | `gui/i18n.go:66` |
-| OptCoverAuto | 同目录 cover.png | cover.png in the same folder | `gui/i18n.go:68` |
-| OptCoverOrly | orly 色卡(联网) | orly color card (online) | `gui/i18n.go:70` |
-| OptCoverNone | 不使用封面 | No cover | `gui/i18n.go:72` |
-| OptOrlyRandom | 随机 | Random | `gui/i18n.go:74` |
+| OptEncAuto | 自动 | Auto | `gui/i18n.go:63` |
+| OptLangZh | 简体中文 | Simplified Chinese | `gui/i18n.go:65` |
+| OptLangZhTW | 繁體中文 | Traditional Chinese | `gui/i18n.go:67` |
+| OptCoverAuto | 同目录 cover.png | cover.png in the same folder | `gui/i18n.go:69` |
+| OptCoverOrly | orly 色卡(联网) | orly color card (online) | `gui/i18n.go:71` |
+| OptCoverNone | 不使用封面 | No cover | `gui/i18n.go:73` |
+| OptOrlyRandom | 随机 | Random | `gui/i18n.go:75` |
+
+## 备注
+
+- `gui/convert.go` 的 `canceledText = "已取消"`:cleanError 可能跑在后台线程(拿不到当前文案表)的常量兜底。所有正常展示路径(runQueue 取消分支、chapters.go 解析取消、cleanError 调用处的覆盖逻辑)都改用 `T().Canceled`/`txt.Canceled`,该常量与表中 Canceled 条目同文案,只在极端兜底路径生效。
+- 本表行号以合并后的树(master,基线 3f125d5 + i18n 分支变基)为准,135 条目、143 处引用已用脚本逐条复核:每处引用行都含对应字段名。
