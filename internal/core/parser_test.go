@@ -232,6 +232,21 @@ func TestParseTitleLongerThanMaxIsContent(t *testing.T) {
 	}
 }
 
+// 超过读缓冲的超长正文行要能跨多次 ReadSlice 拼接完整,且仍按长度上限排除出标题。
+func TestParseLongLineAcrossBuffer(t *testing.T) {
+	long := strings.Repeat("长", readBufferSize)
+	sections := parseContent(t, "第一章 起\n"+long+"\n正文\n")
+	if len(sections) != 1 {
+		t.Fatalf("章节数 = %d, 期望 1", len(sections))
+	}
+	if sections[0].Title != "第一章 起" {
+		t.Errorf("超长行不应被当标题: %q", sections[0].Title)
+	}
+	if !strings.Contains(sections[0].Content, long) {
+		t.Errorf("超长正文行被截断: 实际长度 %d, 期望包含 %d 字节", len(sections[0].Content), len(long))
+	}
+}
+
 // Max 是无符号字段,`-max 18446744073709551615` 这类值能被 flag 直接接受。
 // 直接写 int(book.Max) 会绕成负数,所有行都过不了标题长度检查,整本书被当成一章。
 // 这里钉住:超出 int 范围的 Max 按「不限长」处理,章节照常识别。

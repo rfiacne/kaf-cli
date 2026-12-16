@@ -24,3 +24,20 @@ func addPart(buff *bytes.Buffer, content string) {
 	buff.WriteString(content)
 	buff.WriteString(htmlPEnd)
 }
+
+// addPartBytes 与 addPart 同义,直接写字节以避开无标签正文行的字符串分配。
+func addPartBytes(buff *bytes.Buffer, content []byte) {
+	if len(content) >= 2 {
+		tail := content[len(content)-2:]
+		if (tail[0] == '=' && tail[1] == '=') ||
+			(tail[0] == '*' && tail[1] == '*') ||
+			(tail[0] == '-' && tail[1] == '-') ||
+			(tail[0] == '/' && tail[1] == '/') {
+			buff.Write(content)
+			return
+		}
+	}
+	buff.WriteString(htmlPStart)
+	buff.Write(content)
+	buff.WriteString(htmlPEnd)
+}

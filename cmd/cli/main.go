@@ -34,6 +34,8 @@ const (
 	exitInterrupt = 130
 )
 
+const analyticsWait = 200 * time.Millisecond
+
 // usagePause 是 Windows 下双击运行后usage 信息的停留时间,
 // 否则窗口一闪而过,用户看不到错误。测试里会置 0。
 var usagePause = 10 * time.Second
@@ -128,11 +130,13 @@ func run(args []string) int {
 		return exitUsage
 	}
 
-	// 埋点只是旁路统计,用 WithoutCancel:用户 Ctrl-C 后不应该再卡住退出,
-	// 但也不因为主链路取消而丢掉这一条统计(内部自带超时)。
-	if err := analytics.Analytics(context.WithoutCancel(ctx), kafcli.Version, secret, measurement, book.Format); err != nil {
-		fmt.Fprintf(os.Stderr, "提示: 数据上报失败,已忽略: %v\n", err)
-	}
+	// 埋点只是旁路统计:后台执行并与解析/转换重叠,退出前只等一小会儿。
+	reportDone := analytics.Async(ctx, kafcli.Version, secret, measurement, book.Format)
+	defer func() {
+		if err := analytics.Wait(reportDone, analyticsWait); err != nil {
+			fmt.Fprintf(os.Stderr, "提示: 数据上报失败,已忽略: %v\n", err)
+		}
+	}()
 	if err := book.WriteInfo(os.Stdout); err != nil {
 		fmt.Fprintf(os.Stderr, "错误: %s\n", err)
 		return exitUsage

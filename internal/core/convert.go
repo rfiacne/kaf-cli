@@ -169,26 +169,44 @@ func handleCover(ctx context.Context, book *model.Book) error {
 	return nil
 }
 
+var (
+	defaultChapterReg   = regexp.MustCompile(model.DefaultMatchTips)
+	defaultVolumeReg    = regexp.MustCompile(model.VolumeMatch)
+	defaultExclusionReg = regexp.MustCompile(model.DefaultExclusion)
+)
+
 // compileRegex 编译章节、卷、排除三类正则,任一非法时立即返回错误,
-// 避免运行到一半才静默地产出空章节列表。
+// 避免运行到一半才静默地产出空章节列表。默认规则直接复用包级编译结果。
 func compileRegex(book *model.Book) error {
 	if book.Match == "" {
 		book.Match = model.DefaultMatchTips
 	}
-	chapterReg, err := regexp.Compile(book.Match)
-	if err != nil {
-		return fmt.Errorf("章节匹配规则 %s 无效: %w", book.Match, err)
+	if book.Match == model.DefaultMatchTips {
+		book.Reg = defaultChapterReg
+	} else {
+		chapterReg, err := regexp.Compile(book.Match)
+		if err != nil {
+			return fmt.Errorf("章节匹配规则 %s 无效: %w", book.Match, err)
+		}
+		book.Reg = chapterReg
 	}
-	book.Reg = chapterReg
 
-	volumeReg, err := regexp.Compile(book.VolumeMatch)
-	if err != nil {
-		return fmt.Errorf("卷匹配规则 %s 无效: %w", book.VolumeMatch, err)
+	if book.VolumeMatch == model.VolumeMatch {
+		book.VolumeReg = defaultVolumeReg
+	} else {
+		volumeReg, err := regexp.Compile(book.VolumeMatch)
+		if err != nil {
+			return fmt.Errorf("卷匹配规则 %s 无效: %w", book.VolumeMatch, err)
+		}
+		book.VolumeReg = volumeReg
 	}
-	book.VolumeReg = volumeReg
 
 	if book.ExclusionPattern == "" || book.ExclusionPattern == "false" {
 		book.ExclusionReg = nil
+		return nil
+	}
+	if book.ExclusionPattern == model.DefaultExclusion {
+		book.ExclusionReg = defaultExclusionReg
 		return nil
 	}
 	exclusionReg, err := regexp.Compile(book.ExclusionPattern)

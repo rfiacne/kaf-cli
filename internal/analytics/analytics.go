@@ -23,6 +23,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -33,6 +34,8 @@ const (
 	requestTimeout = 3 * time.Second
 	// maxResponseBytes 只用于排空响应体,不需要读完整。
 	maxResponseBytes = 4 << 10
+	// asyncConcurrency 限制同时在飞的旁路上报,避免上报服务变慢时堆积 goroutine。
+	asyncConcurrency = 8
 
 	envTelemetry   = "KAF_CLI_TELEMETRY"
 	envNoTelemetry = "KAF_CLI_NO_TELEMETRY"
@@ -44,6 +47,14 @@ var collectURL = "https://www.google-analytics.com/mp/collect"
 
 // httpClient 带超时,避免网络异常时长时间阻塞。
 var httpClient = &http.Client{Timeout: requestTimeout}
+
+// 异步上报占位。满了就直接丢弃本次统计:埋点永远不能反压主流程。
+var asyncSlots = make(chan struct{}, asyncConcurrency)
+
+var clientIDState = struct {
+	sync.Mutex
+	values map[string]string
+}{values: make(map[string]string)}
 
 // payload 是 GA4 Measurement Protocol 的请求体。
 type payload struct {
@@ -141,33 +152,89 @@ func Analytics(ctx context.Context, version, secret, measurement, format string)
 	return nil
 }
 
+// Async 在后台执行一次上报。返回的 channel 在任务结束(或本次被丢弃)时关闭。
+// 调用方不需要等待;进程即将退出的 CLI 可以短暂 Wait,其余长驻调用方直接忽略。
+func Async(ctx context.Context, version, secret, measurement, format string) <-chan error {
+	done := make(chan error, 1)
+	if secret == "" || measurement == "" || !Enabled() {
+		done <- nil
+		close(done)
+		return done
+	}
+
+	select {
+	case asyncSlots <- struct{}{}:
+	default:
+		done <- nil
+		close(done)
+		return done
+	}
+
+	go func() {
+		defer func() {
+			<-asyncSlots
+			close(done)
+		}()
+		done <- Analytics(context.WithoutCancel(ctx), version, secret, measurement, format)
+	}()
+	return done
+}
+
+// Wait 最多等待异步上报 timeout,超时不阻塞且返回 nil。
+func Wait(done <-chan error, timeout time.Duration) error {
+	if done == nil {
+		return nil
+	}
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case err, ok := <-done:
+		if !ok {
+			return nil
+		}
+		return err
+	case <-timer.C:
+		return nil
+	}
+}
+
 // clientID 返回稳定的匿名标识,保存在用户配置目录里;
 // 读写失败时退化成一次性随机值。
 func clientID() string {
-	fallback := fmt.Sprintf("%d", rand.Uint32())
-
 	configDir, err := os.UserConfigDir()
 	if err != nil {
-		return fallback
+		return fmt.Sprintf("%d", rand.Uint32())
 	}
 	dir := filepath.Join(configDir, "kaf-cli")
 	path := filepath.Join(dir, "config")
 
+	clientIDState.Lock()
+	defer clientIDState.Unlock()
+	if id := clientIDState.values[path]; id != "" {
+		return id
+	}
+
+	fallback := fmt.Sprintf("%d", rand.Uint32())
 	bs, err := os.ReadFile(path)
 	switch {
 	case err == nil:
 		if id := strings.TrimSpace(string(bs)); id != "" {
+			clientIDState.values[path] = id
 			return id
 		}
 	case !errors.Is(err, os.ErrNotExist):
+		clientIDState.values[path] = fallback
 		return fallback
 	}
 
 	if err := os.MkdirAll(dir, 0o700); err != nil {
+		clientIDState.values[path] = fallback
 		return fallback
 	}
 	if err := os.WriteFile(path, []byte(fallback), 0o600); err != nil {
+		clientIDState.values[path] = fallback
 		return fallback
 	}
+	clientIDState.values[path] = fallback
 	return fallback
 }

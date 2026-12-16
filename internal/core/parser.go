@@ -26,6 +26,10 @@ import (
 // sniffSize 是探测字符编码时采样的字节数。
 const sniffSize = 1024
 
+// readBufferSize 是逐行解析的读缓冲。放大到 64KB 可以让绝大多数正文行
+// 一次读完,减少系统调用和跨缓冲拼接。
+const readBufferSize = 64 * 1024
+
 // nopCloser 用于"数据已经在内存里,没有东西需要关闭"的分支。
 type nopCloser struct{}
 
@@ -49,7 +53,7 @@ func readTxt(book *model.Book, filename string) (*bufio.Reader, io.Closer, error
 		return nil, nopCloser{}, fmt.Errorf("打开文件失败: %w", err)
 	}
 
-	br := bufio.NewReader(f)
+	br := bufio.NewReaderSize(f, readBufferSize)
 	head, err := br.Peek(sniffSize)
 	if err != nil && !errors.Is(err, io.EOF) {
 		return nil, nopCloser{}, closeFile(f, fmt.Errorf("读取文件失败: %w", err))
@@ -62,29 +66,21 @@ func readTxt(book *model.Book, filename string) (*bufio.Reader, io.Closer, error
 	if strings.EqualFold(encName, "utf-8") {
 		if hasBOM {
 			if _, err = br.Discard(len(utf8BOM)); err != nil {
-				return nil, f, fmt.Errorf("跳过文件头 BOM 失败: %w", err)
+				return nil, nopCloser{}, closeFile(f, fmt.Errorf("跳过文件头 BOM 失败: %w", err))
 			}
 		}
 		return br, f, nil
 	}
 
-	// 非 UTF-8:整体读入转码,之后从内存读取,尽早归还文件句柄。
-	if _, err = f.Seek(0, io.SeekStart); err != nil {
-		return nil, nopCloser{}, closeFile(f, fmt.Errorf("重置读取位置失败: %w", err))
-	}
-	bs, readErr := io.ReadAll(f)
-	if err = closeFile(f, readErr); err != nil {
-		return nil, nopCloser{}, fmt.Errorf("读取文件失败: %w", err)
-	}
-	bs = bytes.TrimPrefix(bs, utf8BOM)
-
+	// 非 UTF-8:流式解码,不再把整本书读进内存再转码。
 	decoder := pickDecoder(enc, encName)
 	book.Decoder = decoder
-	out, _, err := transform.Bytes(decoder, bs)
-	if err != nil {
-		return nil, nopCloser{}, fmt.Errorf("文本解码失败(编码: %s): %w", encName, err)
+	if hasBOM {
+		if _, err = br.Discard(len(utf8BOM)); err != nil {
+			return nil, nopCloser{}, closeFile(f, fmt.Errorf("跳过文件头 BOM 失败: %w", err))
+		}
 	}
-	return bufio.NewReader(bytes.NewReader(out)), nopCloser{}, nil
+	return bufio.NewReaderSize(transform.NewReader(br, decoder), readBufferSize), f, nil
 }
 
 // pickDecoder 选择解码器。DetermineEncoding 常把 GB 系列中文编码识别成
@@ -302,6 +298,58 @@ func maxTitleLen(book *model.Book) int {
 	return int(book.Max)
 }
 
+// lineBuffer 复用同一块底层数组逐行读取,避免每行都新分配字符串。
+type lineBuffer struct {
+	br      *bufio.Reader
+	scratch []byte
+}
+
+// readLine 返回一行(含行尾换行)的切片,切片在下一次调用前有效。
+func (l *lineBuffer) readLine() ([]byte, error) {
+	frag, err := l.br.ReadSlice('\n')
+	if !errors.Is(err, bufio.ErrBufferFull) {
+		return frag, err
+	}
+	l.scratch = append(l.scratch[:0], frag...)
+	for {
+		frag, err = l.br.ReadSlice('\n')
+		if errors.Is(err, bufio.ErrBufferFull) {
+			l.scratch = append(l.scratch, frag...)
+			continue
+		}
+		l.scratch = append(l.scratch, frag...)
+		return l.scratch, err
+	}
+}
+
+// runeCountAtMost 判断 s 的字符数是否不超过 limit。字节数本身已经不超过上限时
+// 直接通过(UTF-8 字符数不可能超过字节数);长行也不必数完,超出上限就提前退出。
+func runeCountAtMost(s []byte, limit int) bool {
+	if len(s) <= limit {
+		return true
+	}
+	count := 0
+	for i := 0; i < len(s); {
+		if count == limit {
+			return false
+		}
+		_, size := utf8.DecodeRune(s[i:])
+		i += size
+		count++
+	}
+	return true
+}
+
+// addContentLine 把一行正文写入当前章节。绝大多数正文既没有 < 也没有 &,
+// 直接写字节可以省掉转换字符串和正则白名单的开销。
+func addContentLine(content *bytes.Buffer, line []byte) {
+	if bytes.IndexByte(line, '<') < 0 && bytes.IndexByte(line, '&') < 0 {
+		addPartBytes(content, line)
+		return
+	}
+	addPart(content, sanitizeHTMLTags(string(line)))
+}
+
 // Parse 读取 txt 文件、识别编码和章节,把结果写入 book.SectionList。
 // 进度信息写到 book.Printer;ctx 取消时在中途安全退出,不再继续解析。
 func Parse(ctx context.Context, book *model.Book) (err error) {
@@ -330,6 +378,7 @@ func Parse(ctx context.Context, book *model.Book) (err error) {
 	var lineCount int
 	// 标题长度上限在循环外算一次:逐行重算没意义,还会让热循环里多一次类型转换。
 	titleLimit := maxTitleLen(book)
+	lines := lineBuffer{br: buf}
 	for {
 		if lineCount%cancelCheckEvery == 0 {
 			if cerr := ctx.Err(); cerr != nil {
@@ -338,21 +387,21 @@ func Parse(ctx context.Context, book *model.Book) (err error) {
 		}
 		lineCount++
 
-		line, readErr := buf.ReadString('\n')
+		rawLine, readErr := lines.readLine()
 		if readErr != nil {
 			if !errors.Is(readErr, io.EOF) {
 				return fmt.Errorf("读取文件出错: %w", readErr)
 			}
-			if line = strings.TrimSpace(line); line != "" {
-				addPart(&content, sanitizeHTMLTags(line))
+			if line := bytes.TrimSpace(rawLine); len(line) > 0 {
+				addContentLine(&content, line)
 			}
 			// 最后一章统一在循环外收尾,否则这里追加一次、
 			// 下面又追加一次,末章会被写两遍。
 			break
 		}
 
-		line = strings.TrimSpace(line)
-		if line == "" {
+		line := bytes.TrimSpace(rawLine)
+		if len(line) == 0 {
 			continue
 		}
 
@@ -363,12 +412,12 @@ func Parse(ctx context.Context, book *model.Book) (err error) {
 		// 正文没有第二个用途,读入时就转义完。
 
 		// 处理标题(优先匹配卷)
-		if utf8.RuneCountInString(line) <= titleLimit {
-			isVolume := book.VolumeReg != nil && book.VolumeReg.MatchString(line)
-			isChapter := book.Reg != nil && book.Reg.MatchString(line)
-			isExclusion := book.ExclusionReg != nil && book.ExclusionReg.MatchString(line)
-
-			if !isExclusion && (isVolume || isChapter) {
+		if (book.VolumeReg != nil || book.Reg != nil) && runeCountAtMost(line, titleLimit) {
+			isVolume := book.VolumeReg != nil && book.VolumeReg.Match(line)
+			isChapter := book.Reg != nil && book.Reg.Match(line)
+			// 只有命中卷/章规则的行才需要排除正则:绝大多数正文行直接跳过。
+			if (isVolume || isChapter) && (book.ExclusionReg == nil || !book.ExclusionReg.Match(line)) {
+				titleLine := string(line)
 				if title == "" {
 					title = book.UnknownTitle
 				}
@@ -378,12 +427,12 @@ func Parse(ctx context.Context, book *model.Book) (err error) {
 						Content: content.String(),
 					})
 				}
-				title = line
+				title = titleLine
 				content.Reset()
 				continue
 			}
 		}
-		addPart(&content, sanitizeHTMLTags(line))
+		addContentLine(&content, line)
 	}
 
 	// 文件结尾:把最后一章写进去。空文件不产生空章节。

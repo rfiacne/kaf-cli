@@ -38,17 +38,6 @@ type ConverterService struct {
 	outLocks keyLocks
 }
 
-// outputKey 返回用于串行化的键:输出基名的绝对路径(不含格式后缀)。
-// 绝对路径是因为服务启动时可能 os.Chdir 到 KAF_DIR,相对路径在不同进程里指向不同位置。
-func outputKey(book *model.Book) string {
-	abs, err := filepath.Abs(book.Out)
-	if err != nil {
-		// 算不出绝对路径不致命,用原值当键只会多串行不会少串行。
-		return book.Out
-	}
-	return abs
-}
-
 // RegisterTools 把 kaf_convert 和 repo-url 两个工具注册到 srv。
 // version 仅用于日志和上报。
 func (s *ConverterService) RegisterTools(srv *server.MCPServer, version string) {
@@ -136,7 +125,7 @@ func (s *ConverterService) RegisterTools(srv *server.MCPServer, version string) 
 		),
 	)
 	srv.AddTool(tool, func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		bookname, bookfile, err := s.convertBook(ctx, req.Params.Arguments)
+		bookname, bookfile, err := s.convertBook(ctx, req.GetArguments())
 		if err != nil {
 			return nil, err
 		}
@@ -193,7 +182,7 @@ func (s *ConverterService) convertBook(ctx context.Context, arguments map[string
 
 	// 只有写到同一个输出路径的请求会互相覆盖,锁加在这一层:
 	// 不同的书并行,同一本书的重复请求串行。
-	unlock, err := s.outLocks.acquire(ctx, outputKey(book))
+	unlock, err := s.outLocks.acquire(ctx, outputKey(book.Out))
 	if err != nil {
 		logger.Error("request canceled while waiting for output lock", "error", err, "filename", filename)
 		return "", "", fmt.Errorf("等待同一输出的转换完成时被取消: %w", err)
@@ -220,9 +209,7 @@ func (s *ConverterService) convertBook(ctx context.Context, arguments map[string
 		logger.Error("convert failed", "error", err, "filename", filename)
 		return "", "", err
 	}
-	if err = analytics.Analytics(ctx, s.version, secret, measurement, book.Format); err != nil {
-		logger.Debug("analytics failed", "error", err)
-	}
+	analytics.Async(ctx, s.version, secret, measurement, book.Format)
 
 	files, err := outputPaths(book)
 	if err != nil {

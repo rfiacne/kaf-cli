@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -31,12 +32,7 @@ func TestKeyLocksSerialiseSameKey(t *testing.T) {
 }
 
 // 不同 key 必须互不阻塞,否则这个锁和一把全局锁没有区别。
-// 两个 key 故意选在不同分片上,避免撞片导致的假失败。
 func TestKeyLocksDoNotBlockDifferentKeys(t *testing.T) {
-	if keyShard("书甲.epub") == keyShard("书乙.epub") {
-		t.Skip("两个 key 撞在同一分片, 无法验证并行")
-	}
-
 	var locks keyLocks
 	releaseFirst, err := locks.acquire(context.Background(), "书甲.epub")
 	if err != nil {
@@ -89,4 +85,29 @@ func TestKeyLocksCancelDoesNotLeakLock(t *testing.T) {
 		t.Fatalf("原持有者释放后必须可再次获取: %v", err)
 	}
 	release()
+}
+
+// 使用中的条目要在最后一个持有/等待者离开后删掉,长时间服务不能按书累积。
+func TestKeyLocksReleaseEmptyEntries(t *testing.T) {
+	var locks keyLocks
+	release, err := locks.acquire(context.Background(), "书")
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+
+	locks.mu.Lock()
+	defer locks.mu.Unlock()
+	if len(locks.entries) != 0 {
+		t.Errorf("释放后还留着 %d 个锁条目", len(locks.entries))
+	}
+}
+
+// Windows 的路径大小写不同但指向同一产物,必须用同一把锁。
+func TestOutputKeyNormalisesPath(t *testing.T) {
+	first := outputKey(filepath.Join("目录", "书"))
+	second := outputKey(filepath.Join("目录", ".", "书"))
+	if first != second {
+		t.Errorf("规范路径不一致: %q != %q", first, second)
+	}
 }

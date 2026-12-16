@@ -130,7 +130,7 @@ func TestConvertBookCancellationWhileQueued(t *testing.T) {
 	svc := newTestService(t)
 	out := filepath.Join(t.TempDir(), "out")
 
-	release, err := svc.outLocks.acquire(context.Background(), out)
+	release, err := svc.outLocks.acquire(context.Background(), outputKey(out))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,12 +204,13 @@ func TestConvertBookRunsDifferentOutputsInParallel(t *testing.T) {
 	}
 }
 
-// 并发回归:服务共享工作目录与输出名,转换链路必须串行,
-// 两个请求不能互相覆盖产物。
+// 并发回归:两个请求写同一个输出名时,按输出路径的锁必须把它们串行化,
+// 最终留完整产物,不能因为两边同时写盘而损坏。
 func TestConvertBookSerialisesConversions(t *testing.T) {
 	svc := newTestService(t)
 
 	dir := t.TempDir()
+	out := filepath.Join(dir, "same-output")
 	results := make([]string, 2)
 	errs := make([]error, 2)
 
@@ -229,7 +230,7 @@ func TestConvertBookSerialisesConversions(t *testing.T) {
 			}
 			_, file, err := svc.convertBook(context.Background(), map[string]any{
 				"filename": src,
-				"out":      filepath.Join(dir, "out"+string(rune('A'+i))),
+				"out":      out,
 				"format":   "epub",
 				"cover":    "none",
 			})
@@ -250,8 +251,8 @@ func TestConvertBookSerialisesConversions(t *testing.T) {
 			t.Errorf("第%d个请求的产物为空,疑似被并发覆盖", i+1)
 		}
 	}
-	if results[0] == results[1] {
-		t.Errorf("两个请求返回了同一个产物路径: %q", results[0])
+	if results[0] != out+".epub" || results[1] != out+".epub" {
+		t.Errorf("两个请求应返回同一个输出: %q / %q", results[0], results[1])
 	}
 }
 

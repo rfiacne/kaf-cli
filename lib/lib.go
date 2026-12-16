@@ -13,7 +13,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"os"
 
 	kafcli "github.com/ystyle/kaf-cli"
 	"github.com/ystyle/kaf-cli/internal/analytics"
@@ -54,10 +53,7 @@ func convertBook(params string) int64 {
 	if err := kafcli.Check(ctx, &book, version); err != nil {
 		return 2
 	}
-	if err := analytics.Analytics(ctx, version, secret, measurement, book.Format); err != nil {
-		// 上报失败不影响转换,只在宿主的标准错误上留一行提示。
-		fmt.Fprintf(os.Stderr, "kaf: 数据上报失败,已忽略: %v\n", err)
-	}
+	analytics.Async(ctx, version, secret, measurement, book.Format)
 	if err := kafcli.Parse(ctx, &book); err != nil {
 		return 3
 	}

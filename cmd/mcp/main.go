@@ -12,6 +12,19 @@ import (
 	"github.com/ystyle/kaf-cli/internal/mcp"
 )
 
+const (
+	// 转换可能调用 kindlegen 并占用较多内存,并发上限先保守放在 4。
+	stdioWorkerPoolSize = 4
+	stdioQueueSize      = 64
+)
+
+func stdioOptions() []server.StdioOption {
+	return []server.StdioOption{
+		server.WithWorkerPoolSize(stdioWorkerPoolSize),
+		server.WithQueueSize(stdioQueueSize),
+	}
+}
+
 // main 只负责把 run 的错误变成进程退出。
 // 装配和启动分开,这两步才测得到(真实 stdio 循环测不了也不必测)。
 func main() {
@@ -21,7 +34,7 @@ func main() {
 }
 
 func serveStdio(srv *server.MCPServer) error {
-	return server.ServeStdio(srv)
+	return server.ServeStdio(srv, stdioOptions()...)
 }
 
 // newServer 装配服务:带出版本号、注册工具。

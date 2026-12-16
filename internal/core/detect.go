@@ -130,6 +130,11 @@ func DetectBookMeta(book *model.Book) BookMeta {
 // 用户显式指定的值一律不覆盖;作者的「不像用户填的」判断沿用 defaultAuthor 那套,
 // 与 parseBookInfoFromFilename 同一个口径,不新造第二份。
 func parseBookInfoFromContent(book *model.Book) {
+	// 用户已同时给出书名和作者时,正文扫描结果不可能覆盖任何一个字段,
+	// 直接跳过整次读文件。
+	if book.Bookname != "" && book.Author != "" && book.Author != defaultAuthor {
+		return
+	}
 	title, author := detectContentMeta(book, maxTitleLen(book))
 	if title != "" && book.Bookname == "" {
 		book.Bookname = title
@@ -211,6 +216,10 @@ func headLinesOf(f *os.File, book *model.Book, maxLines int) ([]string, error) {
 func extractMetaFromContent(lines []string, maxLen int) (title, author string) {
 	prev := ""
 	for _, raw := range lines {
+		// 两个字段都已有结果后,后文不可能再改变它们,提前结束。
+		if title != "" && author != "" {
+			break
+		}
 		line := strings.TrimSpace(raw)
 		if line == "" {
 			continue
