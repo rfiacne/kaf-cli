@@ -54,7 +54,8 @@ type queueItem struct {
 	parseList   *ui.Signal[string]
 	// parseToken 是这一行最近一次试解析的编号,只在界面线程读写:后台回来的
 	// 结果靠它对号,对不上说明这一行被删过又加了回来,已经是另一本书(见 finishParse)。
-	parseToken int
+	parseToken  int
+	parseCancel context.CancelFunc
 
 	// 封面与排版。cover 与 coverFile 二者取一:选了本地图片就以图片为准。
 	cover      *ui.Signal[string]
@@ -82,6 +83,8 @@ type app struct {
 	sel *ui.Signal[string]
 	// parseSeq 是试解析的发票号:点一次加一,只在界面线程动 (startParse)。
 	parseSeq int
+	// parseSem 限制同时进行的试解析数量;试解析会完整读一遍 txt,不能无限并发。
+	parseSem chan struct{}
 
 	// running 与 cancel 管「开始转换」那一个后台任务。用信号而不是 atomic.Bool:
 	// 底栏两个按钮的 Disabled 要跟着它变,普通原子量 MyGo 跟踪不到。
@@ -148,6 +151,7 @@ func newApp() *app {
 		total:    ui.NewSignal(0),
 		editOpen: ui.NewSignal(false),
 		editTab:  ui.NewSignal(0),
+		parseSem: make(chan struct{}, parseConcurrency),
 	}
 	// 日志环在开工前就好:转换期间后台线程要读这个字段,界面同时在搭页面,
 	// 等到打开那一页才建就等于两个人抢一个字段。
@@ -289,27 +293,19 @@ func (it *queueItem) applyPrefs(p settings.Prefs) {
 	it.tips.Set(v.Tips)
 }
 
-// newItem 建一个队列条目并立刻识别书名与作者。识别失败不拦着入队:
-// 用户可以在右侧手填书名,转换时核心库会再校验一次。
+// newItem 建一个队列条目并立刻识别书名与作者。这里只走轻量 DetectBookMeta,
+// 完整的编码、正则与封面校验留到真正转换时由核心库 Check 做。
 //
 // 记住过的设置在这一步盖上来,所以新书默认沿用上一本的排版与格式。
-func (a *app) newItem(ctx context.Context, path string) queueItem {
+func (a *app) newItem(path string) queueItem {
 	it := newQueueItem(path)
-	info, err := probeBook(ctx, settings.NewBook(path))
-	// 核心库给的 out 是个相对文件名(它默认工作目录就是当下目录)。
-	// 图形界面不能这么假设:记住 txt 所在目录的绝对路径,转换时再与书名
+	info := probeBook(path)
+	// 图形界面不能假设工作目录:记住 txt 所在目录的绝对路径,转换时再与书名
 	// 拼在一起(outPath)。校验没过也先给个目录,用户才能在这儿改。
 	it.out.Set(filepath.Dir(path))
-	switch {
-	case err != nil:
-		it.status.Set(statusBad)
-		it.notice.Set(err.Error())
-		it.bookname.Set(strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)))
-	default:
-		it.status.Set(statusReady)
-		it.bookname.Set(info.Bookname)
-		it.author.Set(info.Author)
-	}
+	it.status.Set(statusReady)
+	it.bookname.Set(info.Bookname)
+	it.author.Set(info.Author)
 	// 新书继承「默认设置」页那份模板。之前这里读的是「上次编辑过的值」，
 	// 与没选中时那张「默认规则」表（核心库默认）不是一回事——两处默认并存
 	// 才逼出「改配置得先选一本书」的别扭。现在只有一份默认，见 a.defaults。
@@ -321,7 +317,7 @@ func (a *app) newItem(ctx context.Context, path string) queueItem {
 // addPaths 把文件加入队列:非 txt、不存在的、已在队列里的都跳过。
 // 返回「看了几个 / 真加入几个 / 为什么没加入」,拖整个文件夹时路径一大把,
 // 所以逐条筛,并且一定要能说清筛掉了什么。
-func (a *app) addPaths(ctx context.Context, paths []string) (added int, summary string) {
+func (a *app) addPaths(_ context.Context, paths []string) (added int, summary string) {
 	// 转换期间锁住队列:runQueue 一路拿着各项的地址,这时候 append 会让切片
 	// 换底,那些地址就指向了旧数组,状态写回去谁也看不见。
 	if a.running.Get() {
@@ -353,7 +349,7 @@ func (a *app) addPaths(ctx context.Context, paths []string) (added int, summary 
 			continue
 		}
 		seen[p] = true
-		fresh = append(fresh, a.newItem(ctx, p))
+		fresh = append(fresh, a.newItem(p))
 	}
 	if len(fresh) > 0 {
 		a.items = append(a.items, fresh...)
@@ -411,6 +407,7 @@ func (a *app) removeAt(i int) {
 	if a.running.Get() || i < 0 || i >= len(a.items) {
 		return
 	}
+	a.cancelParse(&a.items[i])
 	was := a.items[i].path
 	a.items = append(a.items[:i], a.items[i+1:]...)
 	switch {
@@ -437,9 +434,20 @@ func (a *app) clear() {
 	if a.running.Get() || len(a.items) == 0 {
 		return
 	}
+	for i := range a.items {
+		a.cancelParse(&a.items[i])
+	}
 	a.items = nil
 	a.sel.Set("")
 	a.touch()
+}
+
+// cancelParse 停掉某一本还在跑的试解析。只在界面线程调用。
+func (a *app) cancelParse(it *queueItem) {
+	if it.parseCancel != nil {
+		it.parseCancel()
+		it.parseCancel = nil
+	}
 }
 
 // reorder 按 ui.List 的 Reorder 回调改顺序:to 是「排到谁前面」的下标,

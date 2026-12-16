@@ -19,29 +19,33 @@ import (
 const consoleLines = 400
 
 // Ring 是控制台日志:固定长度的环形队列,外加一个给界面读的信号。
-// kafcli 在后台线程写,界面在主线程读,所以切片自己上锁。
+// kafcli 在后台线程写,界面在主线程读。
 //
-// 但锁只护得住 lines,护不住 text:text 是 MyGo 的信号,只能在主线程改。
-// 早先 appendLine 在后台线程直接 Set 它,-race 报过竞争(后台的 Set 撞上界面
-// 线程正在跑的反应式计算),所以推给界面那一下得先交回主线程——就是下面的 onUI。
+// 后台只往 pending 里追加(上锁),真正的环形缓冲只在主线程的 flush 里改;
+// 这样界面拿到的切片不会和后台写入竞争,也不需要每来一行就复制 400 条给界面。
+// 信号只存一个版本号,MyGo 的 keyed ui.List 按 seq 复用行,只重画变了的行。
+//
 // logEntry 是日志的一行加上入队时刻。设计稿的 log() 给每行都带
-// [HH:MM:SS] 前缀(稿子 414-419 行),所以每行入队时就把时间定下来;
-// lines 仍是不带时刻的原文,老消费方(Value/display/底栏最后一行)不动。
-type logEntry struct{ ts, line string }
-
-// logSnapshot 把切片装进可比的指针里:ui.Signal 要求值可比,而信号要的
-// 只是「换了一份」这个事实,所以每推一次新建一个快照。
-type logSnapshot struct{ entries []logEntry }
+// [HH:MM:SS] 前缀(稿子 414-419 行),所以每行入队时就把时间定下来。
+type logEntry struct {
+	seq  uint64
+	ts   string
+	line string
+}
 
 type Ring struct {
-	mu    sync.Mutex
-	lines []string
-	// entries 与 lines 同步进,每行多一个时间戳;界面按行上色渲染靠它。
-	entries []logEntry
-	text    *ui.Signal[string]
-	// rows 是带时间戳快照的指针信号:每推一次换一个新指针(指针可比,
-	// 切片本身不可比),界面读它,MyGo 才知道日志变了、该重画。
-	rows *ui.Signal[*logSnapshot]
+	mu sync.Mutex
+	// pending 承接后台写入,由 flush 搬到界面缓冲。
+	pending   []logEntry
+	nextSeq   uint64
+	scheduled bool
+	// buf 是 2*consoleLines 的环形窗口,head/count 标出当前连续的可见段;
+	// 满了以后每 consoleLines 行才整体搬一次,摊到每行是 O(1)。
+	buf   []logEntry
+	head  int
+	count int
+	// rev 只在缓冲内容变化时递增,是界面刷新信号。
+	rev *ui.Signal[int]
 	// onUI 把一次改动交回主线程,由 newApp 接上 app.onUI。没接上 (单独用 Ring
 	// 的单测) 就地执行。
 	onUI func(func())
@@ -49,7 +53,10 @@ type Ring struct {
 
 // NewRing 建一个空的日志缓冲。
 func NewRing() *Ring {
-	return &Ring{text: ui.NewSignal(""), rows: ui.NewSignal((*logSnapshot)(nil))}
+	return &Ring{
+		buf: make([]logEntry, consoleLines*2),
+		rev: ui.NewSignal(0),
+	}
 }
 
 // WriteString 追加一段输出:按行切,逐行入队。进度行用 \r 原地刷新,
@@ -58,71 +65,104 @@ func NewRing() *Ring {
 // 不能只盯着最后一段:kaf-cli 每次写的都是带行尾换行的整行,最后一段必定是
 // 空字串,早先的做法会把整段输出丢掉,日志永远是空的。
 func (r *Ring) WriteString(text string) {
+	scheduled := false
+	r.mu.Lock()
 	for _, line := range strings.Split(strings.ReplaceAll(text, "\r", "\n"), "\n") {
 		line = strings.TrimRight(line, " \t")
 		if line == "" {
 			continue
 		}
-		r.appendLine(line)
+		r.nextSeq++
+		r.pending = append(r.pending, logEntry{
+			seq:  r.nextSeq,
+			ts:   time.Now().Format("15:04:05"),
+			line: line,
+		})
+		if !r.scheduled {
+			r.scheduled = true
+			scheduled = true
+		}
 	}
-}
-
-// appendLine 入队一行,并把合并后的文本与带时间戳的快照推给界面。
-func (r *Ring) appendLine(line string) {
-	r.mu.Lock()
-	r.lines = append(r.lines, line)
-	r.entries = append(r.entries, logEntry{ts: time.Now().Format("15:04:05"), line: line})
-	if over := len(r.lines) - consoleLines; over > 0 {
-		// 重新分配一份:直接切片会让旧数组一直被占着。
-		r.lines = append([]string(nil), r.lines[over:]...)
-		r.entries = append([]logEntry(nil), r.entries[over:]...)
-	}
-	joined := strings.Join(r.lines, "\n")
-	entries := &logSnapshot{entries: append([]logEntry(nil), r.entries...)}
 	r.mu.Unlock()
-	r.push(joined, entries)
+	if scheduled {
+		// 一批写只排一次 UI 回调;回调执行前继续来的行会合并进同一次 flush。
+		r.postFlush()
+	}
 }
 
-// push 把日志交给 text 与 rows 两个信号。信号只能主线程改,所以后台写日志时
-// 这一步得先交回主线程;已经在主线程上 (onUI 没接) 就直接改。
-func (r *Ring) push(joined string, entries *logSnapshot) {
+func (r *Ring) postFlush() {
 	if r.onUI == nil {
-		r.text.Set(joined)
-		r.rows.Set(entries)
+		r.flush()
 		return
 	}
-	r.onUI(func() {
-		r.text.Set(joined)
-		r.rows.Set(entries)
-	})
+	r.onUI(r.flush)
+}
+
+// flush 把后台攒下的 pending 搬进环形缓冲并通知界面。只能在主线程跑。
+func (r *Ring) flush() {
+	r.mu.Lock()
+	pending := r.pending
+	r.pending = nil
+	r.scheduled = false
+	for _, e := range pending {
+		r.appendToView(e)
+	}
+	r.mu.Unlock()
+	if len(pending) > 0 {
+		r.rev.Update(func(n int) int { return n + 1 })
+	}
+}
+
+func (r *Ring) appendToView(e logEntry) {
+	if r.count == consoleLines {
+		r.head++
+		r.count--
+	}
+	if r.head+r.count == len(r.buf) {
+		copy(r.buf, r.buf[r.head:r.head+r.count])
+		r.head = 0
+	}
+	r.buf[r.head+r.count] = e
+	r.count++
+}
+
+// entriesValue 给 keyed ui.List 读当前可见的连续段;先读 rev,日志变化时
+// 列表才会重新绑定。返回值指向主线程独占的缓冲,调用方不要留到下一次 flush 之后。
+func (r *Ring) entriesValue() []logEntry {
+	r.rev.Get()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.buf[r.head : r.head+r.count]
 }
 
 // Value 给界面读全部日志。
 func (r *Ring) Value() string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return strings.Join(r.lines, "\n")
+	if r.count == 0 {
+		return ""
+	}
+	lines := make([]string, r.count)
+	for i := 0; i < r.count; i++ {
+		lines[i] = r.buf[r.head+i].line
+	}
+	return strings.Join(lines, "\n")
 }
 
-// display 是给界面读的日志文本。读 text 信号是故意的:lines 是普通切片,
-// 不读信号 MyGo 就不知道什么时候该重画,日志会一直停在打开那一页时的样子。
+// display 是给界面读的日志文本。读 rev 信号是故意的:日志变化时看它的人
+// 才会重新求值。
 func (r *Ring) display() string {
-	r.text.Get()
+	r.rev.Get()
 	return r.Value()
 }
-
-// snapshot 给界面读带时间戳的逐行快照:它读 rows 信号,当 DynamicOn 的键——
-// 每推一次换一个新指针,界面就重建整段;行内容从拿到的快照里取,
-// 不在回调里另外读信号(那会报 untracked read)。
-func (r *Ring) snapshot() *logSnapshot { return r.rows.Get() }
 
 // Clear 清空日志。
 func (r *Ring) Clear() {
 	r.mu.Lock()
-	r.lines = nil
-	r.entries = nil
+	r.pending = nil
+	r.head, r.count = 0, 0
 	r.mu.Unlock()
-	r.push("", nil)
+	r.rev.Update(func(n int) int { return n + 1 })
 }
 
 // writerFunc 把函数当成 io.Writer 用。标准库同类的东西在 http 包里,
@@ -219,29 +259,21 @@ func (a *app) consolePane() {
 	ui.Box().Style(s.Grow(1), s.Width(s.Fill), s.MarginY(5), s.Gap(shell.gap15)).
 		Children(func() {
 			ui.Text("运行日志").Style(cardTitleStyle)
-			ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.Radius(shell.radiusMd),
+			ui.Box().Style(s.Grow(1), s.Width(s.Fill), s.Radius(shell.radiusMd),
 				s.Background(shell.logBg), s.Padding(10, 12)).
 				Children(func() {
-					// 键函数读 rows 信号(新快照指针即新键),回调里只用参数,
-					// 两个信号都在 push 里同一次 onUI 里 Set,不会键新行旧。
-					ui.DynamicOn(a.console.snapshot, func(snap *logSnapshot) {
-						ui.Column().Style(s.Width(s.Fill), s.GapY(4)).Children(func() {
-							if snap == nil {
-								return
-							}
-							for _, e := range snap.entries {
-								lv := classifyLogLine(e.line)
-								fg, w := logLineColor(lv)
-								ui.Row().Style(s.Gap(0), s.Align(s.Start)).Children(func() {
-									ui.Text(logPrefix(e.ts, lv)).Style(s.Of(s.FontSize(shell.fontMicro),
-										s.Font("JetBrains Mono"), s.TextColor(shell.logTsFg)))
-									ui.Text(e.line).Style(s.Of(s.FontSize(shell.fontMicro),
-										s.Font("JetBrains Mono"), s.TextColor(fg), s.FontWeight(w),
-										s.Wrap(true), s.Grow(1)))
-								})
-							}
-						})
-					})
+					ui.List(a.console.entriesValue, func(e logEntry) uint64 { return e.seq },
+						func(e logEntry, _ ui.ListRow) {
+							lv := classifyLogLine(e.line)
+							fg, w := logLineColor(lv)
+							ui.Row().Style(s.Width(s.Fill), s.Gap(0), s.Align(s.Start)).Children(func() {
+								ui.Text(logPrefix(e.ts, lv)).Style(s.Of(s.FontSize(shell.fontMicro),
+									s.Font("JetBrains Mono"), s.TextColor(shell.logTsFg)))
+								ui.Text(e.line).Style(s.Of(s.FontSize(shell.fontMicro),
+									s.Font("JetBrains Mono"), s.TextColor(fg), s.FontWeight(w),
+									s.Wrap(true), s.Grow(1)))
+							})
+						}).Style(s.Grow(1), s.Width(s.Fill)).FollowEnd()
 				})
 			ui.Row().Style(s.Gap(shell.gap2)).Children(func() {
 				ui.Button("清空日志").OnClick(a.console.Clear)

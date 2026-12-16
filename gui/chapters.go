@@ -8,6 +8,9 @@ import (
 	kafcli "github.com/ystyle/kaf-cli"
 )
 
+// parseConcurrency 限制同时解码整本 txt 的试解析数量。
+const parseConcurrency = 2
+
 // startParse 用页面上当前的规则把 txt 解一遍,只列章节,不写任何文件。
 //
 // 界面线程只做到「把要用的东西快照成普通值 + 起协程」:bookOf 要读十几个信号,
@@ -26,25 +29,38 @@ func (a *app) startParse(it *queueItem) {
 	// 新 token,旧结果回来就对不上,丢掉。
 	a.parseSeq++
 	it.parseToken = a.parseSeq
+	a.cancelParse(it)
+	ctx, cancel := context.WithCancel(context.Background())
+	it.parseCancel = cancel
 	path, token := it.path, it.parseToken
 
 	it.parsing.Set(true)
 	it.parseList.Set("")
 
 	go func() {
-		result, list := parseOutcome(ok, book)
+		select {
+		case a.parseSem <- struct{}{}:
+			defer func() { <-a.parseSem }()
+		case <-ctx.Done():
+			onUI(func() { a.finishParse(path, token, canceledText, "") })
+			return
+		}
+		result, list := parseOutcome(ctx, ok, book)
 		onUI(func() { a.finishParse(path, token, result, list) })
 	}()
 }
 
 // parseOutcome 是后台那一步:读文件、跑正则、拼成人话。参数与返回值全是普通
 // 值,它不碰信号也不碰 app,所以能安全地跑在别的线程上。
-func parseOutcome(ok bool, book kafcli.Book) (result, list string) {
+func parseOutcome(ctx context.Context, ok bool, book kafcli.Book) (result, list string) {
 	if !ok {
 		return "这个 txt 读不到了,可能已被移走或改名", ""
 	}
-	sections, err := kafcli.Preview(context.Background(), &book)
+	sections, err := kafcli.Preview(ctx, &book)
 	if err != nil {
+		if ctx.Err() != nil {
+			return canceledText, ""
+		}
 		return "解析失败:" + cleanError(err), ""
 	}
 	titles := flattenTitles(sections)
@@ -65,6 +81,10 @@ func (a *app) finishParse(path string, token int, result, list string) {
 	it := &a.items[i]
 	if it.parseToken != token {
 		return
+	}
+	if it.parseCancel != nil {
+		it.parseCancel()
+		it.parseCancel = nil
 	}
 	it.parsing.Set(false)
 	it.parseResult.Set(result)

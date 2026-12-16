@@ -46,4 +46,7 @@ func TestRingKeepsOnlyTheNewestLines(t *testing.T) {
 	if !strings.HasSuffix(r.Value(), strconv.Itoa(consoleLines+4)) {
 		t.Errorf("留下的不是最新的行,末尾 = %q", lastLine(r.Value()))
 	}
+	if first := strings.Split(r.Value(), "\n")[0]; first != "5" {
+		t.Errorf("环形缓冲搬移后最旧一行 = %q, 期望 \"5\"", first)
+	}
 }

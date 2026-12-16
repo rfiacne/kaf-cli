@@ -3,33 +3,35 @@ package main
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"strconv"
 	"strings"
 
 	kafcli "github.com/ystyle/kaf-cli"
+	"github.com/ystyle/kaf-cli/gui/internal/settings"
 )
 
 // 设置值的换算(下拉字面量 ↔ 命令行取值)、Values→kafcli.Book 的映射与
 // 记住的设置的纯逻辑,都在 gui/internal/settings 里,能用 go test 直接测。
 // 这里只留界面与转换线程的接线。
 
-// bookInfo 是加入队列时想知道的信息,全部来自 kafcli.Check。
+// bookInfo 是加入队列时想知道的信息,只包含轻量识别出的书名和作者。
 type bookInfo struct {
 	Bookname string
 	Author   string
-	// Out 是核心库按书名定下的输出目录,界面直接显示它。
-	Out string
 }
 
-// probeBook 跑一遍 kafcli.Check:入队时的校验规则与 CLI 完全一致,
-// 图形界面不在它之外另立标准。Check 会读 txt 开头约 64KB 从正文识别书名作者
-// (识别不到再回退文件名),不会整本读;只有封面选了 orly 才会有网络请求,
-// 那是转换时才可能发生的事。
-func probeBook(ctx context.Context, book *kafcli.Book) (bookInfo, error) {
-	if err := kafcli.Check(ctx, book, kafcli.Version); err != nil {
-		return bookInfo{}, err
+// probeBook 只走 kafcli.DetectBookMeta 的轻量路径:入队阶段不需要校验编码、
+// 检查封面、编译正则或验证输出目录,那些留给真正转换时的 Check。
+// 正文没识别出书名时退回文件名去扩展名,与核心库的保底口径一致。
+func probeBook(path string) bookInfo {
+	meta := kafcli.DetectBookMeta(settings.NewBook(path))
+	name := meta.Bookname
+	if name == "" {
+		base := filepath.Base(path)
+		name = strings.TrimSuffix(base, filepath.Ext(base))
 	}
-	return bookInfo{Bookname: book.Bookname, Author: book.Author, Out: book.Out}, nil
+	return bookInfo{Bookname: name, Author: meta.Author}
 }
 
 // canceledText 是取消后写在条目上的说明。
