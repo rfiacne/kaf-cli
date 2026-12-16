@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	kafcli "github.com/ystyle/kaf-cli"
@@ -34,7 +33,9 @@ func probeBook(path string) bookInfo {
 	return bookInfo{Bookname: name, Author: meta.Author}
 }
 
-// canceledText 是取消后写在条目上的说明。
+// canceledText 是取消后写在条目上的说明。多语言路径上它只是兜底:
+// cleanError 可能在后台线程跑(不能读文案表),真正的展示文案由
+// 界面线程用 T().Canceled 覆盖(见 runQueue 的取消分支)。
 const canceledText = "已取消"
 
 // job 是开工那一刻抓好的一本要转的书。后台线程不能碰信号:Get 与 Set 都会动
@@ -118,14 +119,14 @@ func (a *app) runQueue(ctx context.Context, jobs []job, onUI func(func())) int {
 		book := j.book
 		if !j.usable {
 			onUI(func() {
-				it.fail("文件已经不在了")
+				it.fail(T().FileGone)
 				a.advance()
 			})
 			continue
 		}
 		if ctx.Err() != nil {
 			onUI(func() {
-				it.fail(canceledText)
+				it.fail(T().Canceled)
 				a.advance()
 			})
 			continue
@@ -133,8 +134,14 @@ func (a *app) runQueue(ctx context.Context, jobs []job, onUI func(func())) int {
 		onUI(it.markRunning)
 		book.Printer = printer
 		if err := kafcli.Convert(ctx, &book); err != nil {
+			canceled := errors.Is(err, context.Canceled)
 			msg := cleanError(err)
 			onUI(func() {
+				if canceled {
+					// cleanError 在后台线程跑,拿不到当前语言;
+					// 取消这种能本地化的说法在界面线程补翻。
+					msg = T().Canceled
+				}
 				it.fail(msg)
 				a.advance()
 			})
@@ -151,7 +158,7 @@ func (a *app) runQueue(ctx context.Context, jobs []job, onUI func(func())) int {
 	// 开工后队列理应动不了,但拿开工前抓好的数算,怎么都不会算出负数。
 	onUI(func() {
 		failed := len(jobs) - ok
-		a.status.Set("完成 " + strconv.Itoa(ok) + " 本,失败 " + strconv.Itoa(failed) + " 本")
+		a.status.Set(statusBar{kind: barSummary, ok: ok, failed: failed})
 		a.finishToast(ok, failed, product)
 	})
 	return ok

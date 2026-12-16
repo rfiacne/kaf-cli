@@ -10,6 +10,8 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/ystyle/kaf-cli/gui/internal/settings"
 )
 
 func main() {
@@ -25,6 +27,11 @@ func main() {
 	// 选 OnBeforeQuit 的 Reason 是它不靠「关最后一个窗口会退出」这个默认行为。
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { a.rememberPrefs() })
 	mygo.App.WhenReady(func() {
+		// 界面语言在搭窗之前定下来:建树时读到的就是当前语言的文案表。
+		// store 已在上面接好,LoadUILang 读不到就当 auto(旧 prefs.json 兼容)。
+		code := settings.LoadUILang(a.store)
+		a.uiLang.Set(code)
+		applyLangCode(code, a)
 		w := mygo.NewWindow(mygo.WindowOptions{
 			Title:     "kaf-cli",
 			Width:     1180,

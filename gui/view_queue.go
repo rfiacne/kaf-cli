@@ -1,12 +1,13 @@
 package main
 
 import (
+	"fmt"
 	"path/filepath"
-	"strconv"
 
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/ystyle/kaf-cli/gui/internal/settings"
 )
 
@@ -36,19 +37,19 @@ func (a *app) viewQueueList() {
 		// 复验缺陷 3:设计稿在列顶是「待处理文件列表」标题 + 右侧「清空」,
 		// 补上它,竖直节奏从这里起头,不留悬空带。
 		ui.Row().Style(s.Gap(shell.gap2), s.Align(s.Center)).Children(func() {
-			ui.Text("待处理文件列表").Style(cardTitleStyle)
+			ui.Text(T().QueueTitle).Style(cardTitleStyle)
 			ui.Spacer()
-			ui.Button("清空").Style(s.FontSize(shell.fontMicro)).OnClick(a.clear)
+			ui.Button(T().ClearAll).Style(s.FontSize(shell.fontMicro)).OnClick(a.clear)
 		})
 		ui.Row().Style(s.Gap(shell.gap2)).Children(func() {
-			// 带图标的加号按钮;文案不变,测试按它点按钮。
+			// 带图标的加号按钮;文案跟着当前语言,测试按它点按钮(默认中文)。
 			ui.PrimaryButton("").OnClick(a.pickFiles).
 				Style(s.Direction(s.Horizontal), s.Gap(shell.gap15), s.Align(s.Center)).
 				Children(func() {
 					icon("file-plus", 12)
-					ui.Text("添加 TXT").Style(s.FontSize(shell.fontMicro))
+					ui.Text(T().AddTxt).Style(s.FontSize(shell.fontMicro))
 				})
-			ui.Button("移除").Style(s.FontSize(shell.fontMicro)).OnClick(a.removeSelected)
+			ui.Button(T().Remove).Style(s.FontSize(shell.fontMicro)).OnClick(a.removeSelected)
 		})
 
 		// 复验缺陷 1:旧版这块带 Grow(1),和列表平分竖直空间,列表视口被压成
@@ -63,15 +64,15 @@ func (a *app) viewQueueList() {
 			Children(func() {
 				ui.Text(func() string {
 					if a.count() == 0 {
-						return "把 .txt 拖进来,或点上面的「添加 TXT」"
+						return T().DropHintEmpty
 					}
-					return "拖到这里继续添加"
+					return T().DropHintMore
 				}).Style(s.FontSize(shell.fontMicro), s.TextColor(shell.textSoft))
 				ui.Text(func() string {
 					if a.count() == 0 {
-						return "队列为空。书名作者优先从正文识别,识别不到用文件名,都可以改。"
+						return T().EmptyQueueText
 					}
-					return "拖动行可以调整转换顺序。"
+					return T().ReorderHint
 				}).Style(s.FontSize(shell.fontMini), s.TextColor(shell.textFaint))
 			}).
 			OnFileDrop(a.dropFiles)
@@ -102,7 +103,7 @@ func (a *app) viewQueueList() {
 			FocusRing(false)
 
 		ui.Text(func() string {
-			return "队列 " + strconv.Itoa(a.count()) + " 本,就绪 " + strconv.Itoa(a.ready()) + " 本"
+			return fmt.Sprintf(T().QueueCountFmt, a.count(), a.ready())
 		}).Style(labelStyle)
 	})
 }
@@ -137,20 +138,21 @@ func (a *app) queueRow(it queueItem) {
 					ui.Text(func() string { return a.rowNotice(it) }).Style(s.FontSize(shell.fontMini), s.TextColor(shell.textMuted))
 				})
 				// 状态 pill 跟着状态换色,是「这本到哪了」最直接的可见入口。
-				ui.Text(func() string { return it.status.Get() }).Style(pillStyle(it.status))
+				// 展示词走 statusLabel 翻成当前语言,状态码本身不变。
+				ui.Text(func() string { return statusLabel(it.status.Get()) }).Style(pillStyle(it.status))
 				// 规则与排版是这本的属性：行上直接开弹窗，不必先选中再切页。
 				// 用带文字的次级小按钮而不是纯图标：图标按钮在无头测试里没有可点
 				// 的名字，用户也得猜；「规则」两个字足够短，不挤行。
 				// 行渲染拿的是副本，弹窗要改的是队列里真正那一项，否则「试解析」
 				// 写回的编号对不上（见 state.go 的 parseToken）。
-				ui.Button("规则").
+				ui.Button(T().RulesBtn).
 					Style(s.FontSize(shell.fontMini)).
 					OnClick(func() { a.openRules(a.itemAt(it.path)) })
 				// 复验缺陷 2:设计稿行尾只有一个小小的 ✕。换成图标按钮,
-				// 无障碍名仍是「移除这本」,测试也按它点;文字按钮会把行尾挤到裁切。
+				// 无障碍名跟着当前语言,测试也按它点(默认中文);文字按钮会把行尾挤到裁切。
 				ui.Button("").
 					Style(s.Width(30), s.Height(28), s.Padding(0), s.Align(s.Center), s.Justify(s.Center), s.TextColor(shell.textMuted)).
-					Label("移除这本").
+					Label(T().RemoveOne).
 					OnClick(func() { a.removeAt(a.find(it.path)) }).
 					Children(func() { icon("x", 14) })
 			})
@@ -186,37 +188,39 @@ func (a *app) viewQueueDetail() {
 					// 之前它顶在卡片左上角、下面整片空白,owner 标红要居中。
 					ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center)).
 						Children(func() {
-							ui.Text("选中一本书后在这里改书名、作者与输出目录。").
+							ui.Text(T().DetailEmpty).
 								Style(s.FontSize(shell.fontXs), s.TextColor(shell.textFaint))
 						})
 					return
 				}
 
-				ui.Text("书名").Style(labelStyle)
+				ui.Text(T().Title).Style(labelStyle)
 				ui.TextInput(it.bookname)
-				ui.Text("作者").Style(labelStyle)
+				ui.Text(T().Author).Style(labelStyle)
 				ui.TextInput(it.author)
 				// 自动识别的结果随时可手改;这个按钮用与入队探测同一套识别逻辑重跑一遍。
 				// 控件等级按稿子的次级小按钮(同「清空」「复制 CLI」那一档:11px、细边框、
 				// 右对齐),不整宽压在字段与「输出目录」之间冒充主操作(owner 复核意见)。
 				ui.Row().Style(s.Gap(shell.gap2), s.Align(s.Center)).Children(func() {
 					ui.Spacer()
-					ui.Button("从内容重新识别").Style(s.FontSize(shell.fontMicro)).OnClick(func() { a.redetectFromContent(it) })
+					ui.Button(T().Redetect).Style(s.FontSize(shell.fontMicro)).OnClick(func() { a.redetectFromContent(it) })
 				})
 
-				ui.Text("输出目录").Style(labelStyle)
+				ui.Text(T().OutDir).Style(labelStyle)
 				ui.Row().Style(s.Gap(shell.gap2), s.Align(s.Center)).Children(func() {
-					ui.Text(func() string { return textOr(it.out.Get(), "(未识别)") }).
+					ui.Text(func() string { return textOr(it.out.Get(), T().OutUnset) }).
 						Style(s.FontSize(shell.fontXs), s.TextColor(shell.textSoft), s.Grow(1))
-					ui.Button("选择").OnClick(func() { a.pickOutDir(it) })
+					ui.Button(T().Choose).OnClick(func() { a.pickOutDir(it) })
 				})
 
-				ui.Text("语种").Style(labelStyle)
-				ui.Select(it.lang, settings.Langs)
-				ui.Text("文本编码").Style(labelStyle)
-				ui.Select(it.encoding, settings.Encodings)
+				ui.Text(T().LangField).Style(labelStyle)
+				// 存值(auto/zh-Hans/…)参与命令行参数与持久化,不能翻;
+				// 只把展示名翻成当前语言(见 optionName)。
+				ui.SelectNamed(it.lang, settings.Langs, optionName)
+				ui.Text(T().EncField).Style(labelStyle)
+				ui.SelectNamed(it.encoding, settings.Encodings, optionName)
 
-				ui.Text("输出格式").Style(labelStyle)
+				ui.Text(T().FormatField).Style(labelStyle)
 				ui.Row().Style(s.Gap(shell.gap3)).Children(func() {
 					ui.Checkbox(it.epub, "epub")
 					ui.Checkbox(it.azw3, "azw3")
@@ -225,10 +229,11 @@ func (a *app) viewQueueDetail() {
 
 				ui.Text(func() string {
 					notice := it.notice.Get()
+					label := statusLabel(it.status.Get())
 					if notice == "" {
-						return "状态:" + it.status.Get()
+						return T().StatusPrefix + label
 					}
-					return "状态:" + it.status.Get() + " — " + notice
+					return T().StatusPrefix + label + " — " + notice
 				}).Style(s.FontSize(shell.fontMicro), s.TextColor(shell.dangerFg))
 			})
 		})
@@ -238,13 +243,13 @@ func (a *app) viewQueueDetail() {
 func (a *app) pickFiles() {
 	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
 		Parent:   mygo.FocusedWindow(),
-		Title:    "选择 TXT 文件",
+		Title:    T().PickTxtTitle,
 		Multiple: true,
-		Filters:  []mygo.FileFilter{{Name: "TXT 小说", Extensions: []string{"txt"}}},
+		Filters:  []mygo.FileFilter{{Name: T().TxtFilter, Extensions: []string{"txt"}}},
 	})
 	if err != nil {
 		// 取消是 (nil, nil) 走到下面拿到空列表;能拿到 err 就是真失败,留痕。
-		a.noticeLog("打开文件选择框失败:" + err.Error())
+		a.noticeLog(T().PickFilesFailed + err.Error())
 		return
 	}
 	a.enqueuePicked(paths)
@@ -259,13 +264,13 @@ func (a *app) dropFiles(paths []string) {
 func (a *app) pickOutDir(it *queueItem) {
 	dirs, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
 		Parent:      mygo.FocusedWindow(),
-		Title:       "选择输出目录",
+		Title:       T().PickOutTitle,
 		Directory:   true,
 		DefaultPath: it.out.Get(),
 	})
 	if err != nil {
 		// 取消是 (nil, nil),空手回来不必声张;能拿到 err 就是真失败,留痕。(复验缺陷 4)
-		a.noticeLog("打开输出目录选择框失败:" + err.Error())
+		a.noticeLog(T().PickOutFailed + err.Error())
 		return
 	}
 	if len(dirs) == 0 {

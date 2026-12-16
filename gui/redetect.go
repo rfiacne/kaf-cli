@@ -18,7 +18,7 @@ func (a *app) redetectFromContent(it *queueItem) {
 	}
 	meta := kafcli.DetectBookMeta(settings.NewBook(it.path))
 	if meta.Bookname == "" && meta.Author == "" {
-		it.notice.Set("未能从内容识别出书名或作者,保持原值")
+		it.notice.Set(T().RedetectNothing)
 		return
 	}
 	if meta.Bookname != "" {

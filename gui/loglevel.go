@@ -28,11 +28,11 @@ func classifyLogLine(line string) logLevel {
 	switch {
 	case containsAny(low, "警告", "warn"):
 		return logWarn
-	case containsAny(low, "失败", "错误", "error"):
+	case containsAny(low, "失败", "错误", "error", "fail", "couldn't", "can't"):
 		return logError
-	case containsAny(low, "完成", "成功"):
+	case containsAny(low, "完成", "成功", "finished", "succeeded"):
 		return logOK
-	case strings.HasPrefix(line, "加入 "):
+	case strings.HasPrefix(line, "加入 "), strings.HasPrefix(line, "Added "):
 		return logSummary
 	case strings.Contains(line, "耗时"):
 		return logMetric

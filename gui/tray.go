@@ -12,11 +12,11 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"image/png"
 	"log"
 	"os"
-	"strconv"
 
 	"github.com/egoist/mygo"
 )
@@ -72,11 +72,7 @@ func (a *app) installTray(w *mygo.Window) {
 		ID:      "kaf-cli",
 		Icon:    trayIconPNG(),
 		ToolTip: "kaf-cli — TXT → EPUB / AZW3 / MOBI",
-		Menu: mygo.NewMenu([]*mygo.MenuItem{
-			{Label: "显示主窗口", Click: func(*mygo.MenuItem, *mygo.Window) { a.showWindow() }},
-			mygo.Separator(),
-			{Label: "退出", Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
-		}),
+		Menu:    a.trayMenu(),
 	})
 	if err != nil {
 		log.Printf("建托盘图标失败:%v", err)
@@ -126,7 +122,7 @@ func (a *app) finishNotification(ok, failed int, target finishTarget) *mygo.Noti
 		a.showWindow()
 		if target.reveal != "" {
 			if err := revealPath(target.reveal); err != nil {
-				a.noticeLog("打不开 " + target.dir + "：" + cleanError(err))
+				a.noticeLog(fmt.Sprintf(T().OpenDirFailNoteFmt, target.dir, cleanError(err)))
 			}
 		}
 	})
@@ -145,18 +141,20 @@ var notifyFinished = func(a *app, ok, failed int, target finishTarget) {
 	note := a.finishNotification(ok, failed, target)
 	if err := note.Show(); err != nil {
 		// 系统通知被关掉（专注助手、权限）不该打扰转换本身。
-		a.noticeLog("系统通知没发出去：" + cleanError(err))
+		a.noticeLog(T().NotifyFailedFmt + cleanError(err))
 	}
 }
 
-// finishNoteText 是完成通知的标题与正文，纯函数，单测直接喂数字。
+// finishNoteText 是完成通知的标题与正文,纯函数,单测直接喂数字。
+// 它只在界面线程被调(finishNotification),所以可以直接读当前文案表。
 func finishNoteText(ok, failed int, dir string) (title, body string) {
-	title = "转换完成：成功 " + strconv.Itoa(ok) + " 本"
+	t := T()
+	title = fmt.Sprintf(t.FinishNoteTitleFmt, ok)
 	switch {
 	case failed > 0:
-		body = "失败 " + strconv.Itoa(failed) + " 本，原因见「CLI 与日志」"
+		body = fmt.Sprintf(t.FinishNoteFailedFmt, failed)
 	case dir != "":
-		body = "输出目录：" + dir
+		body = fmt.Sprintf(t.FinishNoteOutFmt, dir)
 	}
 	return title, body
 }

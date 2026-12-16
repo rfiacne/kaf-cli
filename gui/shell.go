@@ -38,9 +38,9 @@ func (a *app) navRail() {
 		// 三页：队列与日志天生是「应用级」；规则与排版是某本书的属性，
 		// 归到「默认设置」（新书继承的那套）+ 队列行上的「规则与排版」弹窗，
 		// 不再占两个应用级页签（owner 2026-12-12 定的 D 方案，见 item 30）。
-		a.navItem(0, "转换队列", "list-checks")
-		a.navItem(1, "默认设置", "settings")
-		a.navItem(2, "CLI 与日志", "terminal")
+		a.navItem(0, T().NavQueue, "list-checks")
+		a.navItem(1, T().NavDefaults, "settings")
+		a.navItem(2, T().NavConsole, "terminal")
 
 		ui.Spacer()
 
@@ -54,19 +54,19 @@ func (a *app) navRail() {
 		).Children(func() {
 			ui.Row().Style(s.Gap(shell.gap15), s.Align(s.Center)).Children(func() {
 				icon("file-plus", 13)
-				ui.Text("添加 / 拖入 TXT").Style(s.FontSize(shell.fontMicro), s.FontWeight(s.Bold),
+				ui.Text(T().DropEntry).Style(s.FontSize(shell.fontMicro), s.FontWeight(s.Bold),
 					s.TextColor(shell.activeFg))
 			})
-			ui.Text("自动识别编码与书名").Style(s.FontSize(shell.fontMini), mutedStyle)
+			ui.Text(T().AutoDetectHint).Style(s.FontSize(shell.fontMini), mutedStyle)
 		}).OnClick(a.pickFiles)
-		ui.Text("转换在本进程内由 kaf-cli 完成").
+		ui.Text(T().InProcessHint).
 			Style(s.FontSize(shell.fontMini), s.TextColor(shell.textFaint), s.Padding(4))
 	})
 }
 
-// navItem 是侧栏里的一项,图标用设计稿那套 lucide。label 保持原文:
-// 测试按这几个中文名点页。选中态用反应式的底色与字色,读 a.page 发生在
-// 属性绑定里,不算 Untracked。
+// navItem 是侧栏里的一项,图标用设计稿那套 lucide。label 在建树时读
+// 当前语言,切语言会随 DynamicOn 重建。选中态用反应式的底色与字色,
+// 读 a.page 发生在属性绑定里,不算 Untracked。
 func (a *app) navItem(idx int, label, iconName string) {
 	on := func() bool { return a.page.Get() == idx }
 	ui.Row().Style(
@@ -124,13 +124,13 @@ func (a *app) bottomBar() {
 			Style(s.Direction(s.Horizontal), s.Gap(shell.gap15), s.Align(s.Center)).
 			Children(func() {
 				icon("square", 12)
-				ui.Text("停止").Style(s.FontSize(shell.fontMicro))
+				ui.Text(T().Stop).Style(s.FontSize(shell.fontMicro))
 			})
 		ui.PrimaryButton("").Disabled(func() bool { return !a.readyToStart() }).OnClick(a.start).
 			Style(s.Direction(s.Horizontal), s.Gap(shell.gap15), s.Align(s.Center)).
 			Children(func() {
 				icon("play", 12)
-				ui.Text("开始转换").Style(s.FontSize(shell.fontXs))
+				ui.Text(T().StartConvert).Style(s.FontSize(shell.fontXs))
 			})
 	})
 }

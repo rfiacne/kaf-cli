@@ -223,15 +223,15 @@ func (a *app) viewConsole() {
 		ui.Box().Style(s.Width(s.Fill), s.MarginY(5), s.Gap(shell.gap15)).Children(func() {
 			// 稿子把复制入口放在标签行右侧(第 326 行),不是块下面一颗大按钮。
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
-				ui.Text("等价 kaf-cli 命令").Style(cardTitleStyle)
-				ui.Button("复制命令").Style(s.FontSize(shell.fontMicro)).OnClick(a.copyCLI)
+				ui.Text(T().CLIPreviewTitle).Style(cardTitleStyle)
+				ui.Button(T().CopyCommand).Style(s.FontSize(shell.fontMicro)).OnClick(a.copyCLI)
 			})
 			// 命令行可能很长,黑底块里让它自己换行。
 			ui.Text(a.cliText).Style(s.Of(s.FontSize(shell.fontMicro), s.Wrap(true), s.LineHeight(1.6),
 				s.Font("JetBrains Mono"),
 				s.TextColor(shell.consoleFg), s.Background(shell.consoleBg),
 				s.Radius(shell.radiusMd), s.Padding(10, 12)))
-			ui.Text("命令行按当前设置生成,可以贴进终端里跑。").Style(mutedStyle)
+			ui.Text(T().CLIPreviewHint).Style(mutedStyle)
 		})
 		a.consolePane()
 	})
@@ -240,11 +240,11 @@ func (a *app) viewConsole() {
 // copyCLI 把命令预览复制进剪贴板,省人手选那一大段。
 func (a *app) copyCLI() {
 	if err := mygo.Clipboard.Write(transfer.TextData(a.cliPreview())); err != nil {
-		a.noticeLog("复制命令失败:" + cleanError(err))
+		a.noticeLog(T().CopyFailed + cleanError(err))
 		return
 	}
 	if ctx := a.toastCtx(); ctx != nil {
-		ctx.Toast("命令已复制,贴进终端就能跑")
+		ctx.Toast(T().CopyDone)
 	}
 }
 
@@ -258,7 +258,7 @@ func (a *app) copyCLI() {
 func (a *app) consolePane() {
 	ui.Box().Style(s.Grow(1), s.Width(s.Fill), s.MarginY(5), s.Gap(shell.gap15)).
 		Children(func() {
-			ui.Text("运行日志").Style(cardTitleStyle)
+			ui.Text(T().RunLog).Style(cardTitleStyle)
 			ui.Box().Style(s.Grow(1), s.Width(s.Fill), s.Radius(shell.radiusMd),
 				s.Background(shell.logBg), s.Padding(10, 12)).
 				Children(func() {
@@ -276,7 +276,7 @@ func (a *app) consolePane() {
 						}).Style(s.Grow(1), s.Width(s.Fill)).FollowEnd()
 				})
 			ui.Row().Style(s.Gap(shell.gap2)).Children(func() {
-				ui.Button("清空日志").OnClick(a.console.Clear)
+				ui.Button(T().ClearLog).OnClick(a.console.Clear)
 				ui.Text(a.countText).Style(mutedStyle)
 			})
 		})

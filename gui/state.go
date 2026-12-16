@@ -12,7 +12,8 @@ import (
 	"github.com/ystyle/kaf-cli/gui/internal/settings"
 )
 
-// 队列条目的状态文字。
+// 队列条目的状态码。它们是内部标识(参与主题取色、测试断言与
+// 状态比较),展示给人看时走 statusLabel(i18n.go)翻译成当前语言。
 const (
 	statusWait    = "待处理"
 	statusReady   = "就绪"
@@ -20,6 +21,19 @@ const (
 	statusRunning = "转换中"
 	statusDone    = "已完成"
 	statusFailed  = "失败"
+)
+
+// 底栏状态信号存的是「状态码 + 数字」而不是拼好的句子(i18n 改造):
+// 句子是展示物,存了句子切语言就换不动它。statusBar 可比,能进信号。
+type statusBar struct {
+	kind   int // barIdle / barSummary
+	ok     int
+	failed int
+}
+
+const (
+	barIdle    = iota // 空闲:底栏显示「等待入队」
+	barSummary        // 刚跑完一队:显示「完成 N 本,失败 M 本」
 )
 
 // queueItem 是队列里的一本书。可编辑的字段各用一个信号,
@@ -73,8 +87,12 @@ type queueItem struct {
 // App 持有界面状态。队列只在界面线程上改;耗活(解析、转换)在 P4/P6 里
 // 交给 ui.NewAsync,结果由它送回主线程。
 type app struct {
-	page   *ui.Signal[int]
-	status *ui.Signal[string]
+	page *ui.Signal[int]
+	// status 是底栏状态(见 statusBar):存码不存句子,切语言即时重拼。
+	status *ui.Signal[statusBar]
+	// uiLang 是界面语言的存储值(auto|zh|en),由「默认设置」页的下拉驱动,
+	// Effect 负责存盘并调 applyLangCode(见 view.go)。
+	uiLang *ui.Signal[string]
 
 	items []queueItem
 	// rev 在队列增删或改序时加一,读它的界面才知道要重画。
@@ -141,7 +159,8 @@ type app struct {
 func newApp() *app {
 	a := &app{
 		page:     ui.NewSignal(0),
-		status:   ui.NewSignal("等待入队"),
+		status:   ui.NewSignal(statusBar{}),
+		uiLang:   ui.NewSignal("auto"),
 		running:  ui.NewSignal(false),
 		rev:      ui.NewSignal(0),
 		sel:      ui.NewSignal(""),
@@ -321,7 +340,7 @@ func (a *app) addPaths(_ context.Context, paths []string) (added int, summary st
 	// 转换期间锁住队列:runQueue 一路拿着各项的地址,这时候 append 会让切片
 	// 换底,那些地址就指向了旧数组,状态写回去谁也看不见。
 	if a.running.Get() {
-		return 0, "正在转换,先点「停止」再加入文件。"
+		return 0, T().StopFirst
 	}
 	// 先把当前选中项的设置记下来,下面新建的条目才沿用得到它。放在 append 之前:
 	// 这时候 selected() 指的还是原来那本书。
@@ -371,23 +390,24 @@ func (a *app) enqueue(paths []string) {
 // enqueuePicked 同上,只是「文件对话框里按取消」要说的是另一句人话。
 func (a *app) enqueuePicked(paths []string) {
 	if len(paths) == 0 {
-		a.noticeLog("没选中文件。")
+		a.noticeLog(T().NoFilesPicked)
 		return
 	}
 	a.enqueue(paths)
 }
 
-// addSummary 把一次加入翻成一句日志。
+// addSummary 把一次加入翻成一句日志。跑在界面线程,文案表读当前语言。
 func addSummary(considered, added, skipped int) string {
+	t := T()
 	switch {
 	case considered == 0:
-		return "没收到文件:把 .txt 拖进窗口,或用「选择 TXT 文件」。"
+		return t.SummaryNothing
 	case added > 0 && skipped == 0:
-		return fmt.Sprintf("加入 %d 本。", added)
+		return fmt.Sprintf(t.SummaryAddedFmt, added)
 	case added > 0:
-		return fmt.Sprintf("加入 %d 本,跳过 %d 个(不是 txt / 不存在 / 已在队列)。", added, skipped)
+		return fmt.Sprintf(t.SummaryAddedSkippedFmt, added, skipped)
 	default:
-		return fmt.Sprintf("%d 个都没加入:不是 txt、已经在了,或者文件不存在。", considered)
+		return fmt.Sprintf(t.SummaryNoneFmt, considered)
 	}
 }
 
@@ -563,16 +583,20 @@ func (it *queueItem) fail(reason string) {
 	it.notice.Set(reason)
 }
 
-// statusText 是底栏那一行的话:在转就显示 kafcli 给的进度,否则显示
-// 最近一次动作的结果。
+// statusText 是底栏那一行的话:在转就显示 kafcli 给的进度,否则把状态码
+// 拼成当前语言的句子。进度文案来自 kaf-cli 输出(未国际化),保持原样。
 func (a *app) statusText() string {
 	if a.running.Get() {
 		if text := a.progress.Get(); text != "" {
 			return text
 		}
-		return "正在准备…"
+		return T().StPreparing
 	}
-	return a.status.Get()
+	st := a.status.Get()
+	if st.kind == barSummary {
+		return fmt.Sprintf(T().SummaryLineFmt, st.ok, st.failed)
+	}
+	return T().StWaiting
 }
 
 // readyToStart 决定「开始转换」能不能点:队列得有东西,而且没在转。

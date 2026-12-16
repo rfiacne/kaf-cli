@@ -1,13 +1,14 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/ystyle/kaf-cli/gui/internal/settings"
 )
 
@@ -71,21 +72,23 @@ func (a *app) finishToast(ok, failed int, target finishTarget) {
 	}
 	toast := ui.Toast{
 		ID:      finishToastID,
-		Title:   "转换完成:成功 " + strconv.Itoa(ok) + " 本",
+		Title:   fmt.Sprintf(T().FinishToastTitleFmt, ok),
 		Timeout: finishTimeout,
 	}
 	switch {
 	case failed > 0:
 		toast.Type = "error"
-		toast.Description = "失败 " + strconv.Itoa(failed) + " 本,原因见「CLI 与日志」"
+		toast.Description = fmt.Sprintf(T().FinishToastFailedFmt, failed)
 	case target.dir != "":
-		toast.Description = "输出目录:" + target.dir
+		toast.Description = fmt.Sprintf(T().FinishToastOutFmt, target.dir)
 	}
 	if target.reveal != "" {
-		toast.Action = openFolderLabel
+		// 按钮文字取当前语言的 OpenFolder(中文下与 openFolderLabel 同字,
+		// 测试仍用那个常量定位);toast 不长寿,弹出后不跟着热切换。
+		toast.Action = T().OpenFolder
 		toast.OnAction = func() {
 			if err := revealPath(target.reveal); err != nil {
-				a.noticeLog("打不开 " + target.dir + ":" + cleanError(err))
+				a.noticeLog(fmt.Sprintf(T().OpenDirFailFmt, target.dir, cleanError(err)))
 			}
 		}
 	}

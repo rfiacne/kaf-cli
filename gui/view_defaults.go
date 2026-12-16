@@ -20,10 +20,25 @@ import (
 func (a *app) viewDefaults() {
 	a.ensureDefaults()
 	ui.Column().Style(panelStyle).Children(func() {
-		ui.Text("默认设置").Style(sectionStyle)
-		ui.Text("这里改的是新书继承的默认值；某一本要单独不同，在队列那一行点「规则与排版」。").Style(mutedStyle)
+		ui.Text(T().NavDefaults).Style(sectionStyle)
+		ui.Text(T().DefaultsHint).Style(mutedStyle)
 		ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.GapY(8)).Children(func() {
+				// 界面语言单独一张卡:它不是新书继承的模板,是应用级设置。
+				// 存值 auto|zh|en 落盘到 uiLang 键(见 settings/uiprefs.go),
+				// 生效与存盘的接线在 view.go 的 Effect。
+				formCard(T().UILangCard, func() {
+					ui.SelectNamed(a.uiLang, []string{"auto", "zh", "en"}, func(v string) string {
+						switch v {
+						case "zh":
+							return "简体中文" // 语言自称,不随界面语言翻
+						case "en":
+							return "English"
+						default:
+							return T().UILangFollow
+						}
+					})
+				})
 				a.chapterForm(a.defaults, false, false)
 				a.designForm(a.defaults)
 			})
@@ -74,12 +89,12 @@ func (a *app) rulesDialog() {
 					ui.Text(func() string { return textOr(it.bookname.Get(), it.path) }).
 						Style(s.Of(s.FontSize(shell.fontXs), s.FontWeight(s.Bold), s.TextColor(shell.textStrong)))
 					ui.Spacer()
-					ui.Button("关闭").Style(s.FontSize(shell.fontMicro)).OnClick(func() { a.editOpen.Set(false) })
+					ui.Button(T().Close).Style(s.FontSize(shell.fontMicro)).OnClick(func() { a.editOpen.Set(false) })
 				})
-				ui.Text("只影响这一本；新书继承「默认设置」页里的值。").Style(mutedStyle)
+				ui.Text(T().DrawerHint).Style(mutedStyle)
 				// 页签：一次只渲染一半表单。
 				ui.Row().Style(s.Gap(4)).Children(func() {
-					for i, label := range []string{"规则", "排版"} {
+					for i, label := range []string{T().RulesBtn, T().TabLayout} {
 						idx := i
 						on := func() bool { return a.editTab.Get() == idx }
 						ui.Button(label).Style(s.Of(

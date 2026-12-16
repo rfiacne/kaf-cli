@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	kafcli "github.com/ystyle/kaf-cli"
+	"github.com/ystyle/kaf-cli/gui/internal/i18n"
 )
 
 // parseConcurrency 限制同时解码整本 txt 的试解析数量。
@@ -33,6 +34,9 @@ func (a *app) startParse(it *queueItem) {
 	ctx, cancel := context.WithCancel(context.Background())
 	it.parseCancel = cancel
 	path, token := it.path, it.parseToken
+	// 文案表在界面线程抓一份带进后台:parseOutcome 跑在别的线程上,
+	// 不能去读当前文案(见 i18n.go 的线程约定)。
+	txt := T()
 
 	it.parsing.Set(true)
 	it.parseList.Set("")
@@ -42,32 +46,33 @@ func (a *app) startParse(it *queueItem) {
 		case a.parseSem <- struct{}{}:
 			defer func() { <-a.parseSem }()
 		case <-ctx.Done():
-			onUI(func() { a.finishParse(path, token, canceledText, "") })
+			onUI(func() { a.finishParse(path, token, txt.Canceled, "") })
 			return
 		}
-		result, list := parseOutcome(ctx, ok, book)
+		result, list := parseOutcome(ctx, ok, book, txt)
 		onUI(func() { a.finishParse(path, token, result, list) })
 	}()
 }
 
 // parseOutcome 是后台那一步:读文件、跑正则、拼成人话。参数与返回值全是普通
-// 值,它不碰信号也不碰 app,所以能安全地跑在别的线程上。
-func parseOutcome(ctx context.Context, ok bool, book kafcli.Book) (result, list string) {
+// 值,它不碰信号也不碰 app,所以能安全地跑在别的线程上。文案表 t 由调用方
+// 在界面线程抓好后递进来(见 startParse)。
+func parseOutcome(ctx context.Context, ok bool, book kafcli.Book, t i18n.Text) (result, list string) {
 	if !ok {
-		return "这个 txt 读不到了,可能已被移走或改名", ""
+		return t.ParseFileGone, ""
 	}
 	sections, err := kafcli.Preview(ctx, &book)
 	if err != nil {
 		if ctx.Err() != nil {
-			return canceledText, ""
+			return t.Canceled, ""
 		}
-		return "解析失败:" + cleanError(err), ""
+		return t.ParseFailed + cleanError(err), ""
 	}
-	titles := flattenTitles(sections)
+	titles := flattenTitles(sections, t.UntitledTitle)
 	if len(titles) == 0 {
-		return "一章都没匹配上,把正则放宽一点", ""
+		return t.ParseNoMatch, ""
 	}
-	return fmt.Sprintf("%d 章", len(titles)), numberLines(titles)
+	return fmt.Sprintf(t.ParseChaptersFmt, len(titles)), numberLines(titles)
 }
 
 // finishParse 在界面线程把结果落到那一行。按路径重新定位:定位不到(行被删了
@@ -108,15 +113,16 @@ func defaultRules() []ruleLine {
 }
 
 // flattenTitles 把章节摊平成一列标题。卷下面挂的子章节跟着列出来,
-// 这样屏幕上有多少行,上面就写多少章。
-func flattenTitles(sections []kafcli.Section) []string {
+// 这样屏幕上有多少行,上面就写多少章。untitled 是无标题章节的占位名,
+// 由调用方从当前文案表里取。
+func flattenTitles(sections []kafcli.Section, untitled string) []string {
 	titles := make([]string, 0, len(sections))
 	var walk func(in []kafcli.Section)
 	walk = func(in []kafcli.Section) {
 		for _, section := range in {
 			title := strings.TrimSpace(section.Title)
 			if title == "" {
-				title = "(无标题)"
+				title = untitled
 			}
 			titles = append(titles, title)
 			if len(section.Sections) > 0 {

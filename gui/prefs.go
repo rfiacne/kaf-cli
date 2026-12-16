@@ -49,6 +49,6 @@ func (a *app) rememberPrefs() {
 	// 出厂值，写下去等于把用户记住的设置抹成默认（TestPrefsSurviveRestart 钉的就是这条）。
 	a.ensureDefaults()
 	if err := a.store.Set(settings.PrefsKey, a.defaults.values().Prefs()); err != nil {
-		a.noticeLog("没能记住设置:" + cleanError(err))
+		a.noticeLog(T().RememberFailed + cleanError(err))
 	}
 }
